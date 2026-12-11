@@ -93,7 +93,7 @@ def tomtom_places():
     if not isinstance(query, str):
         return jsonify(message="Enter a place name or street address."), 400
     query = " ".join(query.split())
-    if not 3 <= len(query) <= 120 or len(query.split()) > 12 or re.search(r"[;\\x00-\\x1f]", query):
+    if not 3 <= len(query) <= 120 or len(query.split()) > 12 or re.search(r"[;\x00-\x1f]", query):
         return jsonify(message="Use a shorter, specific place name or address."), 400
 
     if _limited(request.remote_addr or "unknown", time.monotonic()):
