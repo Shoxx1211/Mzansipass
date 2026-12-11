@@ -120,18 +120,10 @@ export const searchMapboxPlaces = async (input: string, options: SearchOptions):
     if (townshipBlock) places = places.filter((place) => matchesTownshipBlock(place, townshipBlock));
     if (places.length) break;
   }
-  // POIs no longer come from the Geocoding API. Ask Search Box only when
-  // addresses/areas found nothing, or when the user explicitly names a landmark.
-  const landmark = /\b(station|hospital|clinic|mall|university|school|taxi\s+rank|airport|church)\b/i.test(query);
-  if (!townshipBlock && query.length >= 3 && (!places.length || landmark)) {
-    try {
-      const pois = await request("https://api.mapbox.com/search/searchbox/v1/forward", query, options, false);
-      places = [...pois, ...places];
-    } catch (error) {
-      if (options.signal?.aborted || !places.length) throw error;
-      // An unavailable POI endpoint must not discard usable geocoding results.
-    }
-  }
+  // IMPORTANT: Mapbox Search Box currently documents POI coverage for the
+  // US, Canada and Europe, not South Africa. Do not use the Search Box POI
+  // endpoint as a South African landmark fallback. Gauteng POIs use the
+  // separate, ZA-supported secondary provider in gautengSearch.ts.
   const seen = new Set<string>();
   return places.filter((place) => {
     if (seen.has(place.id)) return false;
