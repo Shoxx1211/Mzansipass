@@ -23,7 +23,8 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
-import { searchMapboxPlaces, townshipBlockQuery, matchesTownshipBlock } from "../../services/mapboxSearch";
+import { townshipBlockQuery, matchesTownshipBlock } from "../../services/mapboxSearch";
+import { searchGautengDestinations } from "../../services/gautengSearch";
 
 interface Location {
   lat: number;
@@ -39,6 +40,7 @@ export interface DestinationPlace {
   category?: string;
   source:
     | "mapbox"
+    | "tomtom"
     | "pulse"
     | "recent"
     | "favorite"
@@ -128,8 +130,8 @@ const PULSE_DESTINATIONS: DestinationPlace[] = [
   { id: "soweto", name: "Soweto", label: "Soweto, Johannesburg, Gauteng", category: "Major commuter area", source: "pulse" },
   { id: "bara", name: "Chris Hani Baragwanath Hospital", label: "Chris Hani Baragwanath Academic Hospital, Soweto, Gauteng", category: "Hospital", source: "pulse" },
   { id: "uj-apk", name: "University of Johannesburg APK", label: "University of Johannesburg Auckland Park Kingsway Campus", category: "University", source: "pulse" },
-  { id: "wits", name: "University of the Witwatersrand", label: "Wits University, 1 Jan Smuts Avenue, Braamfontein, Johannesburg", lat: -26.1920, lng: 28.0270, category: "University", source: "pulse" },
-  { id: "marabastad", name: "Marabastad", label: "Marabastad transport hub, Pretoria, Gauteng", lat: -25.73937, lng: 28.17351, category: "Taxi & transport hub", source: "pulse" },
+  { id: "wits", name: "University of the Witwatersrand", label: "Wits University, 1 Jan Smuts Avenue, Braamfontein, Johannesburg", category: "University", source: "pulse" },
+  { id: "marabastad", name: "Marabastad", label: "Marabastad transport hub, Pretoria, Gauteng", category: "Taxi & transport hub", source: "pulse" },
 ];
 
 const parseCoordinateDestination = (
@@ -176,7 +178,24 @@ const readStored = (key: string): StoredDestination[] => {
     const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((raw): StoredDestination[] => {
+      if (!raw || typeof raw !== "object" ||
+          typeof raw.name !== "string" || typeof raw.id !== "string") return [];
+      // Migration: older betas saved geocoder coordinates without a reusable
+      // data licence. Preserve the visible user bookmark text, but make it
+      // undergo live resolution again before route planning.
+      const manuallyPinned = raw.id.startsWith("coordinates:") &&
+        typeof raw.lat === "number" && typeof raw.lng === "number" &&
+        Number.isFinite(raw.lat) && Number.isFinite(raw.lng) &&
+        Math.abs(raw.lat) <= 90 && Math.abs(raw.lng) <= 180;
+      return [{
+        id: raw.id, name: raw.name,
+        label: typeof raw.label === "string" ? raw.label : raw.name,
+        ...(manuallyPinned ? {lat:raw.lat,lng:raw.lng,category:"Coordinates"} : {}),
+        timestamp: Number.isFinite(raw.timestamp) ? raw.timestamp : 0,
+      }];
+    });
   } catch {
     return [];
   }
@@ -274,10 +293,19 @@ export const DestinationSearch = ({
   const voiceTimerRef = useRef<number | null>(null);
 
   const mapboxToken = import.meta.env["VITE_MAPBOX_TOKEN"]?.trim() ?? "";
+  // This flag only enables the first-party backend proxy. The provider key
+  // stays on Render and is never included in the browser or Android bundle.
+  const useTomTomProxy = import.meta.env["VITE_TOMTOM_PROXY_ENABLED"] === "true";
+  const hasOnlineSearch = Boolean(mapboxToken || useTomTomProxy);
 
   useEffect(() => {
-    setRecentPlaces(readStored(RECENT_KEY));
-    setFavoritePlaces(readStored(FAVORITES_KEY));
+    const recent = readStored(RECENT_KEY);
+    const favorites = readStored(FAVORITES_KEY);
+    setRecentPlaces(recent);
+    setFavoritePlaces(favorites);
+    // Migrate stored provider coordinates out of persistent storage.
+    writeStored(RECENT_KEY, recent);
+    writeStored(FAVORITES_KEY, favorites);
   }, []);
 
   const localSuggestions = useMemo(() => {
@@ -303,7 +331,7 @@ export const DestinationSearch = ({
     setRemoteSuggestions([]);
     const requestId = ++requestIdRef.current;
 
-    if (query.length < 2 || !mapboxToken) {
+    if (query.length < 2 || !hasOnlineSearch) {
       setRemoteSuggestions([]);
       setIsSearchingPlaces(false);
       return;
@@ -316,8 +344,9 @@ export const DestinationSearch = ({
       setIsSearchingPlaces(true);
 
       try {
-        let places: DestinationPlace[] = await searchMapboxPlaces(requestedQuery, {
-          token: mapboxToken,
+        let places: DestinationPlace[] = await searchGautengDestinations(requestedQuery, {
+          mapboxToken,
+          useTomTomProxy,
           proximity: currentLocation,
           signal: controller.signal,
         });
@@ -334,11 +363,13 @@ export const DestinationSearch = ({
 
         if (requestId !== requestIdRef.current) return;
         setRemoteSuggestions(places);
-        if ((leePark || townshipBlock) && places.length === 0) {
+        if (places.length === 0 && query.length >= 4) {
           setSearchError(
             townshipBlock
               ? `${townshipBlock.township} Block ${townshipBlock.block} isn't located precisely in our map data yet. Try a known landmark or full street address there, or enter precise GPS coordinates. Pulse won't substitute a different street or town centre.`
-              : "Exact locality not located yet. Try its street address or precise GPS coordinates; Pulse will not substitute a generic Pretoria pin.",
+              : leePark
+                ? "Exact locality not located yet. Try its street address or precise GPS coordinates; Pulse will not substitute a generic Pretoria pin."
+                : "No precise match found. Add a street number, municipality or nearby landmark, or paste latitude, longitude. Pulse will not substitute a broad suburb centre.",
           );
         }
       } catch (error) {
@@ -362,7 +393,7 @@ export const DestinationSearch = ({
       controller.abort();
       ++requestIdRef.current;
     };
-  }, [currentLocation, destination, mapboxToken]);
+  }, [currentLocation, destination, hasOnlineSearch, mapboxToken, useTomTomProxy]);
 
   const suggestions = useMemo(() => {
     const query = normalize(destination);
@@ -394,7 +425,7 @@ export const DestinationSearch = ({
     return [
       ...favoriteMatches,
       ...remoteSuggestions,
-      ...localSuggestions.filter((place) => !mapboxToken || (place.lat !== undefined && place.lng !== undefined)),
+      ...localSuggestions.filter((place) => !hasOnlineSearch || (place.lat !== undefined && place.lng !== undefined)),
       ...recentMatches,
     ]
       .filter((place) => {
@@ -413,7 +444,7 @@ export const DestinationSearch = ({
     localSuggestions,
     recentPlaces,
     remoteSuggestions,
-    mapboxToken,
+    hasOnlineSearch,
     showFavorites,
     showRecentSearches,
   ]);
@@ -421,38 +452,45 @@ export const DestinationSearch = ({
   const persistResolvedPlace = useCallback(
     (place: DestinationPlace) => {
       setSelectedPlace(place);
+      const providerResult = place.source === "mapbox" || place.source === "tomtom";
 
       try {
-        sessionStorage.setItem(
-          SELECTED_DESTINATION_KEY,
-          JSON.stringify({ ...place, timestamp: Date.now() }),
-        );
+        if (providerResult) {
+          // Commercial lookup results are temporary. Do not cache the
+          // provider's coordinates or place details between sessions.
+          sessionStorage.removeItem(SELECTED_DESTINATION_KEY);
+        } else {
+          sessionStorage.setItem(
+            SELECTED_DESTINATION_KEY,
+            JSON.stringify({ ...place, timestamp: Date.now() }),
+          );
+        }
       } catch {
         // Non-fatal.
       }
 
       onDestinationResolved?.(place);
 
-      const nextRecent: StoredDestination[] = [
-        {
-          id: place.id,
-          name: place.name,
-          label: place.label,
-          lat: place.lat,
-          lng: place.lng,
-          category: place.category,
-          timestamp: Date.now(),
-        },
-        ...recentPlaces.filter(
-          (item) =>
-            item.id !== place.id && normalize(item.label) !== normalize(place.label),
-        ),
+      const recent: StoredDestination = providerResult
+        ? {
+            id: `query:${normalize(destination)}`,
+            name: destination.trim(), label: destination.trim(),
+            timestamp: Date.now(),
+          }
+        : {
+            id: place.id, name: place.name, label: place.label,
+            lat: place.lat, lng: place.lng, category: place.category,
+            timestamp: Date.now(),
+          };
+      const nextRecent = [
+        recent,
+        ...recentPlaces.filter(item => item.id !== recent.id),
       ].slice(0, MAX_RECENTS);
 
       setRecentPlaces(nextRecent);
       writeStored(RECENT_KEY, nextRecent);
     },
-    [onDestinationResolved, recentPlaces],
+    [destination, onDestinationResolved, recentPlaces],
   );
 
   const continueToRoute = useCallback(() => {
@@ -462,6 +500,13 @@ export const DestinationSearch = ({
 
   const selectPlace = useCallback(
     (place: DestinationPlace, continueImmediately = true) => {
+      if (place.lat === undefined || place.lng === undefined) {
+        setDestination(place.name);
+        setSelectedPlace(null);
+        setIsOpen(true);
+        setSearchError("Choose the exact live result or paste latitude, longitude. A saved search is not a verified location.");
+        return;
+      }
       setDestination(place.name);
       persistResolvedPlace(place);
       setIsOpen(false);
@@ -487,7 +532,7 @@ export const DestinationSearch = ({
         ? matchesTownshipBlock(place, townshipBlock)
         : leePark
           ? matchesLeePark(place)
-          : place.source === "mapbox" &&
+          : (place.source === "mapbox" || place.source === "tomtom") &&
             (normalize(place.name) === normalize(query) || normalize(place.label) === normalize(query))),
     );
 
@@ -521,7 +566,7 @@ export const DestinationSearch = ({
       return;
     }
 
-    if (mapboxToken) {
+    if (hasOnlineSearch) {
       setSearchError(isSearchingPlaces
         ? "Finding your destination. Please wait, then choose a matching result."
         : "Choose a matching location from the suggestions, or enter latitude, longitude for an unlisted place.");
@@ -539,7 +584,7 @@ export const DestinationSearch = ({
 
     setIsOpen(false);
     onSearch();
-  }, [destination, loading, onSearch, selectPlace, suggestions, mapboxToken, isSearchingPlaces]);
+  }, [destination, loading, onSearch, selectPlace, suggestions, hasOnlineSearch, isSearchingPlaces]);
 
   const isFavorite = useCallback(
     (place: DestinationPlace) =>
@@ -581,19 +626,13 @@ export const DestinationSearch = ({
   );
 
   const chooseShortcut = useCallback(
-    (value: string, source: "home" | "work") => {
-      const place: DestinationPlace = {
-        id: `pulse-${source}`,
-        name: value,
-        label: value,
-        source,
-      };
-
+    (value: string, _source: "home" | "work") => {
       setDestination(value);
-      persistResolvedPlace(place);
-      continueToRoute();
+      setSelectedPlace(null);
+      setIsOpen(true);
+      setSearchError("Select the exact location from live results. A saved Home or Work label is not a verified pin.");
     },
-    [continueToRoute, persistResolvedPlace, setDestination],
+    [setDestination],
   );
 
   // Browser recognition may never report a result or onend on some devices.
@@ -830,7 +869,7 @@ export const DestinationSearch = ({
                       </div>
                     </button>
 
-                    {showFavorites && (
+                    {showFavorites && place.source !== "mapbox" && place.source !== "tomtom" && (
                       <button
                         type="button"
                         onMouseDown={(event) => event.preventDefault()}
@@ -869,10 +908,10 @@ export const DestinationSearch = ({
           )}
         </div>
 
-        {!mapboxToken && (
+        {!hasOnlineSearch && (
           <p className="text-xs leading-5 text-white/35">
-            Live nationwide address search is not configured yet. Pulse is using
-            its built-in commuter destination index.
+            Live address search isn't configured. Paste precise latitude, longitude
+            for an unlisted place, or enable a supported search provider.
           </p>
         )}
 

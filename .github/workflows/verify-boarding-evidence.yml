@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/verified-boarding-pilot
+      - feat/gauteng-destination-search
   pull_request:
     paths:
       - "data/boarding-evidence/**"
@@ -12,6 +13,10 @@ on:
       - "frontend/src/services/verifiedBoarding.ts"
       - "frontend/src/features/planner/NearbyTransportPanel.tsx"
       - "frontend/tests/verifiedBoarding.test.ts"
+      - "frontend/src/services/gautengSearch.ts"
+      - "frontend/src/services/mapboxSearch.ts"
+      - "frontend/src/features/planner/DestinationSearch.tsx"
+      - "frontend/tests/gautengSearch.test.ts"
   workflow_dispatch:
 
 jobs:
@@ -28,6 +33,14 @@ jobs:
         run: |
           node --test scripts/boarding-evidence/*.test.mjs
           node scripts/boarding-evidence/check.mjs --check
+      - name: Set up Python for server proxy tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate server-side TomTom proxy
+        run: |
+          python -m pip install Flask==2.2.5 Werkzeug==2.3.8 requests==2.31.0
+          PYTHONPATH=MzansiPass-fullstack/backend python -m unittest discover -s MzansiPass-fullstack/backend/tests -p 'test_tomtom_places.py' -v
       - name: Install frontend
         working-directory: frontend
         run: npm ci

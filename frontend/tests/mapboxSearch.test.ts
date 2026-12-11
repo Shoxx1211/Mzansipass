@@ -73,19 +73,20 @@ describe("current Mapbox location search", () => {
     expect(soshanguveBlock("Soshanguve XX")).toBe("XX");
   });
 
-  it("uses Search Box for landmarks and handles its GeoJSON response", async () => {
-    const fetcher = vi.fn().mockResolvedValueOnce(response([]))
-      .mockResolvedValueOnce(response([feature("Park Station", "Johannesburg, South Africa")]));
+  it("does not use the unsupported Mapbox Search Box POI endpoint in South Africa", async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(response([feature("Park Station", "Johannesburg, South Africa")]));
     vi.stubGlobal("fetch", fetcher);
     const results = await searchMapboxPlaces("Park Station", { token: "pk.test" });
-    expect(new URL(fetcher.mock.calls[1]![0] as string).pathname).toBe("/search/searchbox/v1/forward");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(new URL(fetcher.mock.calls[0]![0] as string).pathname).toBe("/search/geocode/v6/forward");
     expect(results[0]?.name).toBe("Park Station");
   });
 
-  it("retains usable geocoding when the landmark endpoint is unavailable", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response([feature("Pretoria Station")]))
-      .mockResolvedValueOnce({ ok: false, status: 403 }));
-    expect(await searchMapboxPlaces("Pretoria Station", { token: "pk.test" })).toHaveLength(1);
+  it("does not invent POI results from a geocoder which returns no named place", async () => {
+    const fetcher = vi.fn().mockResolvedValue(response([]));
+    vi.stubGlobal("fetch", fetcher);
+    expect(await searchMapboxPlaces("Stefanos Amandasig", { token: "pk.test" })).toEqual([]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it("reports token failures and passes cancellation to fetch", async () => {
