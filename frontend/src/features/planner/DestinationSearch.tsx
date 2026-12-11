@@ -293,8 +293,10 @@ export const DestinationSearch = ({
   const voiceTimerRef = useRef<number | null>(null);
 
   const mapboxToken = import.meta.env["VITE_MAPBOX_TOKEN"]?.trim() ?? "";
-  const tomtomKey = import.meta.env["VITE_TOMTOM_KEY"]?.trim() ?? "";
-  const hasOnlineSearch = Boolean(mapboxToken || tomtomKey);
+  // This flag only enables the first-party backend proxy. The provider key
+  // stays on Render and is never included in the browser or Android bundle.
+  const useTomTomProxy = import.meta.env["VITE_TOMTOM_PROXY_ENABLED"] === "true";
+  const hasOnlineSearch = Boolean(mapboxToken || useTomTomProxy);
 
   useEffect(() => {
     const recent = readStored(RECENT_KEY);
@@ -344,7 +346,7 @@ export const DestinationSearch = ({
       try {
         let places: DestinationPlace[] = await searchGautengDestinations(requestedQuery, {
           mapboxToken,
-          tomtomKey,
+          useTomTomProxy,
           proximity: currentLocation,
           signal: controller.signal,
         });
@@ -391,7 +393,7 @@ export const DestinationSearch = ({
       controller.abort();
       ++requestIdRef.current;
     };
-  }, [currentLocation, destination, hasOnlineSearch, mapboxToken, tomtomKey]);
+  }, [currentLocation, destination, hasOnlineSearch, mapboxToken, useTomTomProxy]);
 
   const suggestions = useMemo(() => {
     const query = normalize(destination);
