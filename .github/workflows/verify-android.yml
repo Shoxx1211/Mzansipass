@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 20
     env:
       VITE_MAPBOX_TOKEN: ${{ secrets.VITE_MAPBOX_TOKEN }}
+      # Optional Gauteng POI fallback; leave unset until key/terms are reviewed.
+      VITE_TOMTOM_KEY: ${{ secrets.VITE_TOMTOM_KEY }}
 
     steps:
       - name: Check out repository
