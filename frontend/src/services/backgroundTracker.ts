@@ -851,7 +851,9 @@ class BackgroundTrackerService {
       ) &&
       seed.accuracy >= 0 &&
       seed.accuracy <= 1500 &&
-      seedAgeMs <= 2 * 60 * 1000;
+      // A minute-old planner location can make the first live GPS fix look like
+      // hundreds of metres travelled in the first seconds of a trip.
+      seedAgeMs <= 10_000;
 
     if (!seedIsUsable) {
       await this.startInternal();
@@ -1274,6 +1276,18 @@ class BackgroundTrackerService {
     const previous = this.lastRawLocation;
 
     if (!previous) {
+      this.lastRawLocation = location;
+      this.acceptAnchorPoint(location, true);
+      return;
+    }
+
+    // The initial seed may pre-date the start button. Never bill movement
+    // between an old planner fix and the first genuine watcher fix as trip
+    // distance: that movement did not happen during this tracked journey.
+    if (
+      this.currentTrip.points.length <= 1 &&
+      previous.timestamp < this.currentTrip.startedAt - 2_000
+    ) {
       this.lastRawLocation = location;
       this.acceptAnchorPoint(location, true);
       return;

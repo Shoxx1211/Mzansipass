@@ -562,7 +562,19 @@ const App = () => {
   const activeLegDistanceKm = activeJourneyLeg
     ? Math.max(0, (currentTrip.distance ?? 0) - activeJourneyLeg.startDistanceKm)
     : 0;
+  // If a transfer leg is much longer than the overall route estimate, it
+  // may reflect a detour, an incorrect stop or mismatched route evidence.
+  // Do not present it as a trustworthy alighting instruction.
+  const transferDistanceNeedsReview =
+    nextJourneyLeg !== null &&
+    activeJourneyLeg !== null &&
+    typeof activeJourneyLeg.plannedDistanceKm === "number" &&
+    routePlan.distanceKm !== null &&
+    Number.isFinite(routePlan.distanceKm) &&
+    routePlan.distanceKm > 0 &&
+    activeJourneyLeg.plannedDistanceKm > routePlan.distanceKm * 1.25;
   const nearSuggestedTransfer =
+    !transferDistanceNeedsReview &&
     nextJourneyLeg !== null &&
     activeJourneyLeg !== null &&
     typeof activeJourneyLeg.plannedDistanceKm === "number" &&
@@ -1611,9 +1623,9 @@ const App = () => {
         candidateOrigin !== null &&
         Number.isFinite(candidateOrigin.lat) &&
         Number.isFinite(candidateOrigin.lng) &&
-        candidateAgeMs <= 2 * 60 * 1000 &&
+        candidateAgeMs <= 10_000 &&
         candidateAccuracy > 0 &&
-        candidateAccuracy <= 250;
+        candidateAccuracy <= 100;
 
       const freshOrigin =
         canUsePlannerOrigin && candidateOrigin
@@ -2372,6 +2384,11 @@ const App = () => {
                                 {" "}Check that your service stops here and confirm the actual walking connection before getting off.
                               </p>
                             )}
+                            {transferDistanceNeedsReview && (
+                              <p role="alert" className="mt-2 rounded-xl border border-amber-300/20 bg-amber-300/10 px-3 py-2 text-xs leading-5 text-amber-100">
+                                Transfer distance exceeds the overall planned journey estimate. This stop and direction need verification. Do not use this suggestion as an alighting instruction.
+                              </p>
+                            )}
                             {activeJourneyLeg.plannedDistanceKm !== null &&
                               activeJourneyLeg.plannedDistanceKm !== undefined && (
                                 <p className="mt-1 text-xs leading-5 text-white/45">
@@ -2399,7 +2416,7 @@ const App = () => {
                                   }}
                                   className="min-h-11 flex-1 rounded-xl bg-cyan-300 px-4 text-sm font-black text-slate-950"
                                 >
-                                  I've changed transport
+                                  Log actual transport change
                                 </button>
                                 {nearSuggestedTransfer && (
                                   <button
@@ -2774,13 +2791,15 @@ const App = () => {
                         <div className="text-left sm:text-right">
                           <p className="text-xs uppercase tracking-wider text-white/35">
                             {verifyTrip.legs?.some((leg) => leg.actualFare !== null && leg.actualFare !== undefined)
-                              ? "Fares recorded"
-                              : "Estimated fare"}
+                              ? "Actual fares entered"
+                              : "Trip fare estimate"}
                           </p>
                           <p className="mt-1 text-4xl font-black text-white">
                             {verifyTrip.fare > 0
                               ? `R${verifyTrip.fare.toFixed(2)}`
-                              : "Not entered"}
+                              : verifyTrip.estimatedFare !== null && verifyTrip.estimatedFare !== undefined
+                                ? `About R${verifyTrip.estimatedFare.toFixed(2)}`
+                                : "Estimate unavailable"}
                           </p>
                         </div>
                       </div>
@@ -2881,9 +2900,9 @@ const App = () => {
                             );
                           })}
                           <p className="text-right text-sm font-black text-emerald-200">
-                            Recorded fares: R{verifyTrip.legs
-                              .reduce((sum, leg) => sum + (leg.actualFare ?? 0), 0)
-                              .toFixed(2)}
+                            {verifyTrip.legs.some((leg) => leg.actualFare !== null && leg.actualFare !== undefined)
+                              ? `Actual fares entered: R${verifyTrip.legs.reduce((sum, leg) => sum + (leg.actualFare ?? 0), 0).toFixed(2)}`
+                              : "No actual fares entered yet"}
                           </p>
                         </div>
                       )}

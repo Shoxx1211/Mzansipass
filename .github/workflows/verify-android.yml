@@ -5,6 +5,7 @@ on:
     branches:
       - pulse-mvp-integration
       - feat/taxi-evidence-integration
+      - feat/gps-transfer-fare-hardening
   workflow_dispatch:
 
 jobs:
@@ -44,6 +45,10 @@ jobs:
 
       - name: Build Pulse frontend
         run: npm run build
+
+      - name: Test frontend
+        working-directory: frontend
+        run: npm test -- --run
 
       - name: Sync Capacitor Android
         run: npx cap sync android
