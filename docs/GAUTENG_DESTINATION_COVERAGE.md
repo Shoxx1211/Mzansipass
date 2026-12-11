@@ -4,7 +4,7 @@
 
 **Findability is not transit coverage.** An address may be found without any verified taxi, bus or train link. Pulse must keep the **destination coordinate** separate from **operator-specific boarding, alighting and transfer evidence**.
 
-The current search tries Mapbox Geocoding v6 for formal addresses and administrative places; if the named destination is missing or only a broad place is found, it can search a second index using TomTom Fuzzy Search **only when** `VITE_TOMTOM_KEY` is configured. Without that key, neither the app nor CI can assert that commercial POI coverage is enabled. An exact user-supplied `latitude, longitude` remains the alternative for places not indexed online.
+The current search tries Mapbox Geocoding v6 for formal addresses and administrative places; if the named destination is missing or only a broad place is found, it can search a second index using TomTom Fuzzy Search **through the first-party Flask proxy** when `VITE_TOMTOM_PROXY_ENABLED=true` is compiled into the app and `TOMTOM_API_KEY` is configured privately on Render. The client never receives the TomTom credential; a successful build does not prove the real provider accepts it. An exact user-supplied `latitude, longitude` remains the alternative for places not indexed online.
 
 **Source documentation (verified December 2026):**
 - Mapbox v6 https://docs.mapbox.com/api/search/geocoding/
@@ -24,9 +24,9 @@ The current search tries Mapbox Geocoding v6 for formal addresses and administra
 ## Provider activation checklist
 
 1. Set `VITE_MAPBOX_TOKEN` (existing key, Geocoding v6). Confirm live address requests function in the installed APK.
-2. For improved South African POI search, create a TomTom developer account and verify the plan's allowed usage, pricing, query quotas, CORS and SDK/mobile requirements. Configure `VITE_TOMTOM_KEY` **only** in a restricted pilot environment. Browser/Vite keys are client-visible, including inside Android APKs: **do not treat VITE_ variables as private secrets**. For a public launch, prefer a server-side rate-limited proxy with an appropriately restricted credential.
+2. For improved South African POI search, create a TomTom developer account and verify the plan's allowed usage, pricing, query quotas, CORS and SDK/mobile requirements. Configure only `TOMTOM_API_KEY` in the Render backend environment. Never set `VITE_TOMTOM_KEY`: browser/Vite variables are client-visible, including inside Android APKs. The Flask backend proxy at `/api/places/search` uses the credential server-side. Pilot quotas are enforced per worker/IP in memory; public launch requires shared rate limits, an abuse gateway, server monitoring and an explicit billing cap.
 3. Check Mapbox and TomTom terms for attribution, display on third-party maps, caching, storage and licensing. Do not bulk-import commercial provider response datasets into the verified boarding database.
-4. In Android CI, optional TomTom search is disabled unless `VITE_TOMTOM_KEY` is deliberately set. A green CI build proves code behaviour, **not** that live TomTom queries succeed.
+4. In Android/PWA builds, `VITE_TOMTOM_PROXY_ENABLED=true` enables only calls to the Pulse backend. It never exposes a provider key. A green CI build proves code behaviour, **not** that live TomTom queries succeed. The Render deployment must contain both the Flask endpoint and the server-side key before enabling this feature.
 5. Review telemetry and POPIA: measure aggregate success/failure rates without automatically uploading identifying journey histories, raw GPS traces, or free-text searches to another AI product.
 
 ## Five-region real-device test matrix
@@ -57,6 +57,7 @@ These are **sample test queries**, not claims that the provider indexes or route
 ```bash
 node --test scripts/boarding-evidence/*.test.mjs
 node scripts/boarding-evidence/check.mjs --check
+PYTHONPATH=MzansiPass-fullstack/backend python -m unittest discover -s MzansiPass-fullstack/backend/tests -p 'test_tomtom_places.py'
 cd frontend && npm ci && npm test -- --run && npm run build
 ```
 
