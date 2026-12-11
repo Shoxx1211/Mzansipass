@@ -121,7 +121,7 @@ export async function searchTomTomPlaces(
       "https://pulse-commuter-beta.onrender.com/api";
     const result = await CapacitorHttp.request({
       method: "POST",
-      url: root.replace(/\\/$/, "") + "/places/search",
+      url: root.replace(/\/$/, "") + "/places/search",
       headers: { "Content-Type": "application/json" },
       data: body,
       connectTimeout: 6000,
