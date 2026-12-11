@@ -44,6 +44,7 @@ export const normalizedPlaceWords = (value: string): string[] =>
     .replace(/\b(street|str)\b/g, "st")
     .replace(/\b(road)\b/g, "rd")
     .replace(/\b(avenue)\b/g, "ave")
+    .replace(/\b(extension)\b/g, "ext")
     .replace(/[^a-z0-9]+/g, " ")
     .trim().split(/\s+/).filter(Boolean);
 
@@ -51,12 +52,24 @@ export const normalizedPlaceWords = (value: string): string[] =>
  * Require all meaningful input words to occur in the returned place.
  * Specifically prevents "Stefanos Amandasig" from becoming "Amandasig".
  */
-export function matchesPlaceIntent(query: string, place: Pick<SearchPlace, "name" | "label">): boolean {
+export function matchesPlaceIntent(query: string, place: Pick<SearchPlace, "name" | "label" | "category">): boolean {
   const queryWords = normalizedPlaceWords(query)
     .filter(word => !["south", "africa", "gauteng", "za"].includes(word));
   if (!queryWords.length) return false;
-  const resultWords = new Set(normalizedPlaceWords(place.name + " " + place.label));
-  return queryWords.every(word => resultWords.has(word));
+  const nameWords = normalizedPlaceWords(place.name);
+  const resultWords = normalizedPlaceWords(place.name + " " + place.label);
+  const everyWord = (words: string[]) => queryWords.every((word, index) =>
+    words.some(candidate => candidate === word || (
+      index === queryWords.length - 1 && word.length >= 2 && candidate.startsWith(word)
+    )),
+  );
+  // Don't let a broad 'Sandton' neighborhood with 'City of Johannesburg'
+  // in its context satisfy a request for the specific 'Sandton City' POI.
+  if (queryWords.length > 1 &&
+      ["district", "place", "locality", "neighborhood", "region"].includes(place.category ?? "")) {
+    return everyWord(nameWords);
+  }
+  return everyWord(resultWords);
 }
 
 const canUseLocation = (p: { lat?: number; lon?: number } | undefined): p is {lat: number; lon: number} =>
