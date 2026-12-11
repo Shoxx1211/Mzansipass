@@ -56,6 +56,9 @@ export function matchesPlaceIntent(query: string, place: Pick<SearchPlace, "name
   const queryWords = normalizedPlaceWords(query)
     .filter(word => !["south", "africa", "gauteng", "za"].includes(word));
   if (!queryWords.length) return false;
+  // A street centreline is not an individual house-number destination.
+  if (/^\d+\b/.test(query.trim()) &&
+      ["street", "place", "locality", "neighborhood", "district"].includes(place.category ?? "")) return false;
   const nameWords = normalizedPlaceWords(place.name);
   const resultWords = normalizedPlaceWords(place.name + " " + place.label);
   const everyWord = (words: string[]) => queryWords.every((word, index) =>
