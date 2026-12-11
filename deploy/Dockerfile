@@ -4,7 +4,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY frontend/ ./
 ARG VITE_MAPBOX_TOKEN
-ENV VITE_MAPBOX_TOKEN=$VITE_MAPBOX_TOKEN VITE_AUTH_API_BASE_URL=/api VITE_APP_ENV=production
+ENV VITE_MAPBOX_TOKEN=$VITE_MAPBOX_TOKEN VITE_AUTH_API_BASE_URL=/api VITE_APP_ENV=production VITE_TOMTOM_PROXY_ENABLED=true
 RUN case "$VITE_MAPBOX_TOKEN" in pk.*) ;; *) echo "Set VITE_MAPBOX_TOKEN to a public pk. token"; exit 1 ;; esac && npm run build
 
 FROM python:3.11-slim-bookworm
