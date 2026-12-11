@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/verified-boarding-pilot
+      - feat/gauteng-destination-search
   pull_request:
     paths:
       - "data/boarding-evidence/**"
@@ -12,6 +13,10 @@ on:
       - "frontend/src/services/verifiedBoarding.ts"
       - "frontend/src/features/planner/NearbyTransportPanel.tsx"
       - "frontend/tests/verifiedBoarding.test.ts"
+      - "frontend/src/services/gautengSearch.ts"
+      - "frontend/src/services/mapboxSearch.ts"
+      - "frontend/src/features/planner/DestinationSearch.tsx"
+      - "frontend/tests/gautengSearch.test.ts"
   workflow_dispatch:
 
 jobs:
