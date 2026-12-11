@@ -7,6 +7,7 @@
  * Do not store provider search responses as a permanent local gazetteer.
  */
 import { searchMapboxPlaces, townshipBlockQuery, matchesTownshipBlock } from "./mapboxSearch";
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
 
 export interface SearchPlace {
   id: string;
@@ -20,7 +21,7 @@ export interface SearchPlace {
 
 interface SearchConfig {
   mapboxToken?: string;
-  tomtomKey?: string;
+  useTomTomProxy?: boolean;
   proximity?: { lat: number; lng: number } | null;
   signal?: AbortSignal;
 }
@@ -97,35 +98,64 @@ export function decodeTomTomResults(results: TomTomResult[]): SearchPlace[] {
   });
 }
 
+/** Search through the first-party Flask backend: API keys never enter the APK. */
 export async function searchTomTomPlaces(
   query: string,
-  config: Pick<SearchConfig, "tomtomKey" | "proximity" | "signal">,
+  config: Pick<SearchConfig, "proximity" | "signal">,
 ): Promise<SearchPlace[]> {
-  if (!config.tomtomKey?.trim() || query.length < 2) return [];
-  const params = new URLSearchParams({
-    key: config.tomtomKey.trim(),
-    countrySet: "ZA",
-    limit: "10",
-    language: "en-ZA",
-    typeahead: "true",
-  });
-  if (config.proximity &&
-      Number.isFinite(config.proximity.lat) && Number.isFinite(config.proximity.lng) &&
-      Math.abs(config.proximity.lat) <= 90 && Math.abs(config.proximity.lng) <= 180) {
-    // Bias without a hard radius: a commuter in Pretoria may search Johannesburg.
-    params.set("geobias", `point:${config.proximity.lat},${config.proximity.lng}`);
+  if (query.trim().length < 3) return [];
+  if (config.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+
+  const body = {
+    q: query,
+    ...(config.proximity && Number.isFinite(config.proximity.lat) &&
+      Number.isFinite(config.proximity.lng)
+      ? { lat: config.proximity.lat, lng: config.proximity.lng }
+      : {}),
+  };
+  let responseData: unknown;
+  if (Capacitor.isNativePlatform()) {
+    // Native WebViews cannot reach Render using a relative /api address.
+    // The native HTTP bridge also avoids depending on WebView CORS support.
+    const root = import.meta.env["VITE_NATIVE_AUTH_API_BASE_URL"] ||
+      "https://pulse-commuter-beta.onrender.com/api";
+    const result = await CapacitorHttp.request({
+      method: "POST",
+      url: root.replace(/\\/$/, "") + "/places/search",
+      headers: { "Content-Type": "application/json" },
+      data: body,
+      connectTimeout: 6000,
+      readTimeout: 7500,
+    });
+    if (result.status < 200 || result.status >= 300) {
+      throw new Error(result.status === 429
+        ? "Search is busy. Please try again." : "Additional place search is unavailable.");
+    }
+    responseData = typeof result.data === "string" ? JSON.parse(result.data) as unknown : result.data;
+  } else {
+    const response = await fetch("/api/places/search", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body), signal: config.signal,
+    });
+    if (!response.ok) {
+      throw new Error(response.status === 429
+        ? "Search is busy. Please try again." : "Additional place search is unavailable.");
+    }
+    responseData = await response.json() as unknown;
   }
-  const response = await fetch(
-    `https://api.tomtom.com/search/2/search/${encodeURIComponent(query)}.json?${params.toString()}`,
-    { signal: config.signal },
-  );
-  if (!response.ok) {
-    if (response.status === 401 || response.status === 403) throw new Error("Additional place-search key was rejected.");
-    if (response.status === 429) throw new Error("Additional place search is busy.");
-    throw new Error(`Additional place search failed (${response.status}).`);
-  }
-  const result = await response.json() as { results?: TomTomResult[] };
-  return decodeTomTomResults(Array.isArray(result.results) ? result.results : []);
+  if (config.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+
+  const raw = responseData && typeof responseData === "object"
+    ? (responseData as { places?: unknown }).places : undefined;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((place): place is SearchPlace =>
+    !!place && typeof place === "object" &&
+    place.source === "tomtom" && typeof place.name === "string" &&
+    typeof place.label === "string" &&
+    typeof place.lat === "number" && Number.isFinite(place.lat) &&
+    typeof place.lng === "number" && Number.isFinite(place.lng) &&
+    place.lat >= -35 && place.lat <= -22 && place.lng >= 16 && place.lng <= 33,
+  ).slice(0, 10);
 }
 
 export async function searchGautengDestinations(
@@ -168,7 +198,7 @@ export async function searchGautengDestinations(
   );
 
   let secondary: SearchPlace[] = [];
-  if (needsSecondProvider && config.tomtomKey) {
+  if (needsSecondProvider && config.useTomTomProxy) {
     try {
       secondary = filtered(await searchTomTomPlaces(query, config));
     } catch (error) {
