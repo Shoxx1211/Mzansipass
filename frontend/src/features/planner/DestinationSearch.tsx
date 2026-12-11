@@ -178,7 +178,24 @@ const readStored = (key: string): StoredDestination[] => {
     const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((raw): StoredDestination[] => {
+      if (!raw || typeof raw !== "object" ||
+          typeof raw.name !== "string" || typeof raw.id !== "string") return [];
+      // Migration: older betas saved geocoder coordinates without a reusable
+      // data licence. Preserve the visible user bookmark text, but make it
+      // undergo live resolution again before route planning.
+      const manuallyPinned = raw.id.startsWith("coordinates:") &&
+        typeof raw.lat === "number" && typeof raw.lng === "number" &&
+        Number.isFinite(raw.lat) && Number.isFinite(raw.lng) &&
+        Math.abs(raw.lat) <= 90 && Math.abs(raw.lng) <= 180;
+      return [{
+        id: raw.id, name: raw.name,
+        label: typeof raw.label === "string" ? raw.label : raw.name,
+        ...(manuallyPinned ? {lat:raw.lat,lng:raw.lng,category:"Coordinates"} : {}),
+        timestamp: Number.isFinite(raw.timestamp) ? raw.timestamp : 0,
+      }];
+    });
   } catch {
     return [];
   }
@@ -280,8 +297,13 @@ export const DestinationSearch = ({
   const hasOnlineSearch = Boolean(mapboxToken || tomtomKey);
 
   useEffect(() => {
-    setRecentPlaces(readStored(RECENT_KEY));
-    setFavoritePlaces(readStored(FAVORITES_KEY));
+    const recent = readStored(RECENT_KEY);
+    const favorites = readStored(FAVORITES_KEY);
+    setRecentPlaces(recent);
+    setFavoritePlaces(favorites);
+    // Migrate stored provider coordinates out of persistent storage.
+    writeStored(RECENT_KEY, recent);
+    writeStored(FAVORITES_KEY, favorites);
   }, []);
 
   const localSuggestions = useMemo(() => {
