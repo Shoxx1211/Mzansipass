@@ -57,6 +57,9 @@ describe("Gauteng precise destination matching", () => {
       name: "Main Street", label: "Main Street, Brakpan", category: "street",
     })).toBe(false);
     expect(matchesPlaceIntent("14 Main St Brakpan", {
+      name: "Main St", label: "14 Main St Brakpan, Gauteng", category: "street",
+    })).toBe(false);
+    expect(matchesPlaceIntent("14 Main St Brakpan", {
       name: "14 Main Street, Brakpan", label: "Gauteng, South Africa", category: "address",
     })).toBe(true);
   });
