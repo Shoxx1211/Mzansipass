@@ -9,6 +9,7 @@ import os
 import re
 import threading
 import time
+from urllib.parse import quote
 
 import requests
 from flask import Blueprint, jsonify, request
@@ -112,7 +113,7 @@ def tomtom_places():
 
     try:
         upstream = requests.get(
-            "https://api.tomtom.com/search/2/search/" + requests.utils.quote(query, safe="") + ".json",
+            "https://api.tomtom.com/search/2/search/" + quote(query, safe="") + ".json",
             params=params,
             timeout=(3, 5),
         )
