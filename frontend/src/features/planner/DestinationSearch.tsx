@@ -23,7 +23,8 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
-import { searchMapboxPlaces, townshipBlockQuery, matchesTownshipBlock } from "../../services/mapboxSearch";
+import { townshipBlockQuery, matchesTownshipBlock } from "../../services/mapboxSearch";
+import { searchGautengDestinations } from "../../services/gautengSearch";
 
 interface Location {
   lat: number;
@@ -39,6 +40,7 @@ export interface DestinationPlace {
   category?: string;
   source:
     | "mapbox"
+    | "tomtom"
     | "pulse"
     | "recent"
     | "favorite"
@@ -274,6 +276,8 @@ export const DestinationSearch = ({
   const voiceTimerRef = useRef<number | null>(null);
 
   const mapboxToken = import.meta.env["VITE_MAPBOX_TOKEN"]?.trim() ?? "";
+  const tomtomKey = import.meta.env["VITE_TOMTOM_KEY"]?.trim() ?? "";
+  const hasOnlineSearch = Boolean(mapboxToken || tomtomKey);
 
   useEffect(() => {
     setRecentPlaces(readStored(RECENT_KEY));
@@ -303,7 +307,7 @@ export const DestinationSearch = ({
     setRemoteSuggestions([]);
     const requestId = ++requestIdRef.current;
 
-    if (query.length < 2 || !mapboxToken) {
+    if (query.length < 2 || !hasOnlineSearch) {
       setRemoteSuggestions([]);
       setIsSearchingPlaces(false);
       return;
@@ -316,8 +320,9 @@ export const DestinationSearch = ({
       setIsSearchingPlaces(true);
 
       try {
-        let places: DestinationPlace[] = await searchMapboxPlaces(requestedQuery, {
-          token: mapboxToken,
+        let places: DestinationPlace[] = await searchGautengDestinations(requestedQuery, {
+          mapboxToken,
+          tomtomKey,
           proximity: currentLocation,
           signal: controller.signal,
         });
@@ -334,11 +339,13 @@ export const DestinationSearch = ({
 
         if (requestId !== requestIdRef.current) return;
         setRemoteSuggestions(places);
-        if ((leePark || townshipBlock) && places.length === 0) {
+        if (places.length === 0 && query.length >= 4) {
           setSearchError(
             townshipBlock
               ? `${townshipBlock.township} Block ${townshipBlock.block} isn't located precisely in our map data yet. Try a known landmark or full street address there, or enter precise GPS coordinates. Pulse won't substitute a different street or town centre.`
-              : "Exact locality not located yet. Try its street address or precise GPS coordinates; Pulse will not substitute a generic Pretoria pin.",
+              : leePark
+                ? "Exact locality not located yet. Try its street address or precise GPS coordinates; Pulse will not substitute a generic Pretoria pin."
+                : "No precise match found. Add a street number, municipality or nearby landmark, or paste latitude, longitude. Pulse will not substitute a broad suburb centre.",
           );
         }
       } catch (error) {
@@ -362,7 +369,7 @@ export const DestinationSearch = ({
       controller.abort();
       ++requestIdRef.current;
     };
-  }, [currentLocation, destination, mapboxToken]);
+  }, [currentLocation, destination, hasOnlineSearch, mapboxToken, tomtomKey]);
 
   const suggestions = useMemo(() => {
     const query = normalize(destination);
@@ -394,7 +401,7 @@ export const DestinationSearch = ({
     return [
       ...favoriteMatches,
       ...remoteSuggestions,
-      ...localSuggestions.filter((place) => !mapboxToken || (place.lat !== undefined && place.lng !== undefined)),
+      ...localSuggestions.filter((place) => !hasOnlineSearch || (place.lat !== undefined && place.lng !== undefined)),
       ...recentMatches,
     ]
       .filter((place) => {
@@ -413,7 +420,7 @@ export const DestinationSearch = ({
     localSuggestions,
     recentPlaces,
     remoteSuggestions,
-    mapboxToken,
+    hasOnlineSearch,
     showFavorites,
     showRecentSearches,
   ]);
@@ -487,7 +494,7 @@ export const DestinationSearch = ({
         ? matchesTownshipBlock(place, townshipBlock)
         : leePark
           ? matchesLeePark(place)
-          : place.source === "mapbox" &&
+          : (place.source === "mapbox" || place.source === "tomtom") &&
             (normalize(place.name) === normalize(query) || normalize(place.label) === normalize(query))),
     );
 
@@ -521,7 +528,7 @@ export const DestinationSearch = ({
       return;
     }
 
-    if (mapboxToken) {
+    if (hasOnlineSearch) {
       setSearchError(isSearchingPlaces
         ? "Finding your destination. Please wait, then choose a matching result."
         : "Choose a matching location from the suggestions, or enter latitude, longitude for an unlisted place.");
@@ -539,7 +546,7 @@ export const DestinationSearch = ({
 
     setIsOpen(false);
     onSearch();
-  }, [destination, loading, onSearch, selectPlace, suggestions, mapboxToken, isSearchingPlaces]);
+  }, [destination, loading, onSearch, selectPlace, suggestions, hasOnlineSearch, isSearchingPlaces]);
 
   const isFavorite = useCallback(
     (place: DestinationPlace) =>
@@ -869,10 +876,10 @@ export const DestinationSearch = ({
           )}
         </div>
 
-        {!mapboxToken && (
+        {!hasOnlineSearch && (
           <p className="text-xs leading-5 text-white/35">
-            Live nationwide address search is not configured yet. Pulse is using
-            its built-in commuter destination index.
+            Live address search isn't configured. Paste precise latitude, longitude
+            for an unlisted place, or enable a supported search provider.
           </p>
         )}
 
