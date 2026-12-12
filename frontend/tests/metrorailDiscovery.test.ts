@@ -34,7 +34,7 @@ describe("PRASA Gauteng pilot corridor graph", () => {
     expect(options[0].selectable).toBe(true);
     expect(options[0].estimatedFare).toBeNull();
     expect(options[0].fareStatus).toBe("unverified");
-    expect(getCommuterFare(options[0]).value).toMatch(/^Est\\. R/);
+    expect(getCommuterFare(options[0]).value).toMatch(/^Est\. R/);
     expect(getCommuterFare(options[0]).note).toContain("Provisional fare estimate");
     expect(getBoardingHint(options[0])).toContain("Closest mapped rail stop:");
   });
