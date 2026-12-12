@@ -240,6 +240,15 @@ export const AuthApi = {
     return accessToken;
   },
 
+  async signInWithGoogle(credential: string): Promise<PassengerAccount> {
+    // Google ID token is forwarded to Pulse's server for official
+    // signature/issuer/audience checks. Never trust browser-decoded claims.
+    authGeneration += 1;
+    return remember(
+      await post<SessionResponse>("google", { credential }),
+    );
+  },
+
   async signIn(email: string, password: string): Promise<PassengerAccount> {
     authGeneration += 1;
     return remember(
