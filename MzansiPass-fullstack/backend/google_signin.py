@@ -17,7 +17,7 @@ import threading
 import time
 
 from flask import Blueprint, jsonify, request
-from flask_jwt_extended import create_access_token, create_refresh_token, get_jwt, get_jwt_identity, jwt_required, set_refresh_cookies
+from flask_jwt_extended import create_access_token, create_refresh_token, get_jwt, get_jwt_identity, jwt_required, set_refresh_cookies, unset_jwt_cookies
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
 from google.auth.exceptions import GoogleAuthError
@@ -199,5 +199,6 @@ def delete_google_account():
     db.session.delete(user)
     db.session.commit()
     response = jsonify({"message": "Account deleted."})
+    unset_jwt_cookies(response)
     response.headers["Cache-Control"] = "no-store"
     return response
