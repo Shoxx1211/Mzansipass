@@ -17,6 +17,19 @@ const isValidFare = (fare: number | null | undefined): fare is number =>
 
 /** Don't display a train-leg fare as the full price of an unfinished commute. */
 export function getCommuterFare(rec: Recommendation): FareDisplay {
+  if (rec.mode === "Gautrain" && rec.gautrainPayAsYouGo) {
+    const { peak, offPeak } = rec.gautrainPayAsYouGo;
+    // The only published quote here is the one-way station-pair TRAIN fare.
+    const prices = peak === offPeak ? money(peak)
+      : money(Math.min(peak, offPeak)) + "–" + money(Math.max(peak, offPeak));
+    const extra = rec.badges.includes("ACCESS_REQUIRED") ||
+      (rec.journeyLegs ?? []).some(leg => leg.mode === "taxi" || leg.mode === "bus");
+    return {
+      value: "Rail " + prices,
+      note: `Off-peak ${money(offPeak)} · Peak ${money(peak)} · train ticket only` +
+        (extra ? " · taxi/bus access costs extra" : ""),
+    };
+  }
   const legs = rec.journeyLegs ?? [];
   const paidLegs = legs.filter((leg) => leg.mode !== "walk");
   const hasUnpricedLeg = paidLegs.some(
@@ -209,6 +222,11 @@ export function SimpleTransportOptions({
               <span className="text-lg font-black text-emerald-300">{fare.value}</span>
             </div>
             <p className="mt-1 text-xs text-white/50">{fare.note}</p>
+            {rec.mode === "Gautrain" && rec.gautrainPayAsYouGo && (
+              <p className="mt-1 text-[11px] leading-4 text-emerald-100/75">
+                Gautrain pay-as-you-go, September 2026 tariff · price depends on travel period.
+              </p>
+            )}
             <p className="mt-3 flex items-start gap-2 text-sm text-white/80">
               <MapPin size={15} className="mt-0.5 shrink-0 text-cyan-300" aria-hidden="true"/>
               <span>{getBoardingHint(rec)}</span>
@@ -252,6 +270,15 @@ export function SimpleTransportOptions({
               </div>
             </div>
           ) : <p className="text-sm text-white/70">Exact boarding and transfer steps have not been confirmed.</p>}
+          {rec.mode === "Gautrain" && rec.gautrainPayAsYouGo && (
+            <div className="rounded-xl border border-cyan-200/15 bg-cyan-300/[0.04] px-3 py-3 text-xs text-white/75">
+              <p className="font-bold text-white">Gautrain train fare by time of travel</p>
+              <p className="mt-1">Off-peak: {money(rec.gautrainPayAsYouGo.offPeak)} · Peak: {money(rec.gautrainPayAsYouGo.peak)}</p>
+              <p className="mt-1">Per person, one-way train leg. Station access or bus/taxi transfers are not included.</p>
+              <a href="https://www.gautrain.co.za/commuter/farecalc" target="_blank" rel="noopener noreferrer"
+                className="mt-2 inline-block py-1 font-semibold text-cyan-200 underline underline-offset-4">Check Gautrain's official fare calculator ↗</a>
+            </div>
+          )}
           <p className="text-xs leading-relaxed text-white/60">{rec.reason}</p>
           {monthly !== null && <div className="rounded-xl bg-cyan-300/[0.07] px-3 py-3 text-xs leading-5 text-white/75">
             <span className="font-bold text-white">Plan your monthly travel:</span>{" "}
