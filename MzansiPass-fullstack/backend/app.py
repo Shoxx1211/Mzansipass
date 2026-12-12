@@ -35,6 +35,7 @@ from auth.agency_auth import agency_auth_bp
 from agency.dashboard import dashboard_bp
 from agency.trips import agency_trips_bp
 from tomtom_places import tomtom_places_bp
+from google_signin import google_signin_bp
 
 
 
