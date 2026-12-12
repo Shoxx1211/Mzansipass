@@ -1,0 +1,47 @@
+name: Verify Pulse TomTom Gauteng release
+
+on:
+  push:
+    branches:
+      - release/tomtom-gauteng-test
+  pull_request:
+    branches:
+      - pulse-mvp-integration
+    paths:
+      - "MzansiPass-fullstack/backend/app.py"
+      - "MzansiPass-fullstack/backend/tomtom_places.py"
+      - "MzansiPass-fullstack/backend/tests/test_tomtom_places.py"
+      - "frontend/src/services/gautengSearch.ts"
+      - "frontend/src/services/mapboxSearch.ts"
+      - "frontend/src/features/planner/DestinationSearch.tsx"
+      - "frontend/src/app/App.tsx"
+      - "frontend/tests/gautengSearch.test.ts"
+      - "frontend/tests/mapboxSearch.test.ts"
+      - "deploy/Dockerfile"
+      - ".github/workflows/tomtom-gauteng-release.yml"
+  workflow_dispatch:
+
+jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test Flask TomTom proxy with fake upstream
+        run: |
+          python -m pip install Flask==2.2.5 Werkzeug==2.3.8 requests==2.31.0
+          PYTHONPATH=MzansiPass-fullstack/backend python -m unittest discover -s MzansiPass-fullstack/backend/tests -p 'test_tomtom_places.py' -v
+      - name: Install frontend and test exact Gauteng destinations
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test -- --run
+          npm run build
