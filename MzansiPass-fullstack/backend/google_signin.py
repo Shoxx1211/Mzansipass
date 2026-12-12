@@ -64,7 +64,7 @@ def verify_google_credential(credential, client_id):
         return None
     email = str(claims.get("email") or "").strip().lower()
     subject = claims.get("sub")
-    if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email) or len(email) > 180:
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 180:
         return None
     if not isinstance(subject, str) or not 5 <= len(subject) <= 255:
         return None
