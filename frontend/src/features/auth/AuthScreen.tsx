@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from "react";
 import { GoogleSignInButton } from "./GoogleSignInButton";
+import { Capacitor } from "@capacitor/core";
 import { AuthApi, type PassengerAccount } from "../../services/authApi";
 
 interface AuthScreenProps {
