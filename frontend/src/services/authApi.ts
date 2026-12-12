@@ -34,6 +34,8 @@ const NATIVE_BASE =
 const BASE = (IS_NATIVE ? NATIVE_BASE : WEB_BASE).replace(/\/$/, "");
 
 let accessToken: string | null = null;
+// Prevent a late session-refresh response from replacing a newer sign-in.
+let authGeneration = 0;
 
 const browserCookie = (name: string): string | null => {
   if (typeof document === "undefined") return null;
@@ -128,8 +130,11 @@ const nativePost = async <T>(
   payload?: Record<string, string>,
   useRefreshCsrf = false,
   authorization?: string,
+  signal?: AbortSignal,
 ): Promise<T> => {
+  if (signal?.aborted) throw new Error("Session restoration cancelled.");
   const csrf = useRefreshCsrf ? await csrfCookie() : null;
+  if (signal?.aborted) throw new Error("Session restoration cancelled.");
 
   let response: NativeHttpResponse;
   try {
@@ -142,8 +147,10 @@ const nativePost = async <T>(
         ...(authorization ? { Authorization: authorization } : {}),
       },
       data: payload ?? {},
-      connectTimeout: 45_000,
-      readTimeout: 45_000,
+      // Native refresh is an optional startup check; don't block the screen
+      // through a long Render cold start. Interactive sign-in remains separate.
+      connectTimeout: path === "refresh" ? 8_000 : 65_000,
+      readTimeout: path === "refresh" ? 8_000 : 65_000,
     });
   } catch (error) {
     const detail =
@@ -177,12 +184,16 @@ const browserPost = async <T>(
   payload?: Record<string, string>,
   useRefreshCsrf = false,
   authorization?: string,
+  signal?: AbortSignal,
 ): Promise<T> => {
+  if (signal?.aborted) throw new Error("Session restoration cancelled.");
   const csrf = useRefreshCsrf ? await csrfCookie() : null;
+  if (signal?.aborted) throw new Error("Session restoration cancelled.");
   const response = await fetch(`${BASE}/auth/${path}`, {
     method: "POST",
     credentials: "include",
     cache: "no-store",
+    signal,
     headers: {
       "Content-Type": "application/json",
       ...(csrf ? { "X-CSRF-TOKEN": csrf } : {}),
@@ -210,10 +221,11 @@ const post = async <T>(
   payload?: Record<string, string>,
   useRefreshCsrf = false,
   authorization?: string,
+  signal?: AbortSignal,
 ): Promise<T> =>
   IS_NATIVE
-    ? nativePost<T>(path, payload, useRefreshCsrf, authorization)
-    : browserPost<T>(path, payload, useRefreshCsrf, authorization);
+    ? nativePost<T>(path, payload, useRefreshCsrf, authorization, signal)
+    : browserPost<T>(path, payload, useRefreshCsrf, authorization, signal);
 
 const remember = (data: SessionResponse): PassengerAccount => {
   if (!data.access_token || !data.user?.id || !data.user?.email) {
@@ -229,29 +241,41 @@ export const AuthApi = {
   },
 
   async signIn(email: string, password: string): Promise<PassengerAccount> {
+    authGeneration += 1;
     return remember(
       await post<SessionResponse>("login", { email, password }),
     );
   },
 
   async signUp(email: string, password: string): Promise<PassengerAccount> {
+    authGeneration += 1;
     return remember(
       await post<SessionResponse>("register", { email, password }),
     );
   },
 
-  async restore(): Promise<PassengerAccount | null> {
+  async restore(signal?: AbortSignal): Promise<PassengerAccount | null> {
+    const generation = authGeneration;
     try {
-      return remember(
-        await post<SessionResponse>("refresh", undefined, true),
+      // The secure refresh token is HttpOnly, but the paired CSRF cookie is
+      // readable. If it is absent, we know there is no usable session to
+      // restore, so skip waking the Render server on every new visit.
+      const csrf = await csrfCookie();
+      if (!csrf || signal?.aborted) return null;
+      const result = await post<SessionResponse>(
+        "refresh", undefined, true, undefined, signal,
       );
+      if (signal?.aborted || generation !== authGeneration) return null;
+      return remember(result);
     } catch {
-      accessToken = null;
+      // A superseded or timed-out refresh must never clear a newer login.
+      if (!signal?.aborted && generation === authGeneration) accessToken = null;
       return null;
     }
   },
 
   async signOut(): Promise<void> {
+    authGeneration += 1;
     await post<{ message: string }>("logout", undefined, true);
     accessToken = null;
   },
