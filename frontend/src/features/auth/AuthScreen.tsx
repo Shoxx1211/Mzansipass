@@ -3,9 +3,10 @@ import { AuthApi, type PassengerAccount } from "../../services/authApi";
 
 interface AuthScreenProps {
   onLogin: (user: PassengerAccount) => void;
+  restoreDelayed?: boolean;
 }
 
-const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin }) => {
+const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false }) => {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -52,6 +53,12 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin }) => {
           <p className="mt-1 text-xs leading-5 text-white/45">
             Your account is verified by the Pulse server, not by this device.
           </p>
+
+          {restoreDelayed && (
+            <p role="status" className="mt-4 rounded-xl border border-cyan-300/20 bg-cyan-300/10 px-3 py-3 text-xs leading-5 text-cyan-100">
+              The account server is taking longer than expected. You can sign in here instead; the free hosting service may still be waking up.
+            </p>
+          )}
 
           <form onSubmit={(event) => void handleSubmit(event)} className="mt-6 space-y-4">
             <label className="block text-xs font-semibold text-white/65">
