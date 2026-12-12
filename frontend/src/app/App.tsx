@@ -402,6 +402,7 @@ const App = () => {
 
   const [user, setUser] = useState<PassengerAccount | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
+  const [restoreDelayed, setRestoreDelayed] = useState(false);
   const [pendingRecovery, setPendingRecovery] = useState<SavedActiveTrip | null>(null);
   const [accountError, setAccountError] = useState<string | null>(null);
   const [accountBusy, setAccountBusy] = useState(false);
@@ -1926,18 +1927,35 @@ const App = () => {
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     // Old demo login records are intentionally invalid. Only a verified
     // backend refresh cookie can restore the commuter session.
     Session.clear("user");
-    void AuthApi.restore()
+
+    // Render's free service can take a long time to wake up. A sleeping
+    // account server must not hold the entire Pulse interface indefinitely.
+    // Never bypass verification: after the cap, show the secure sign-in form.
+    const timeout = window.setTimeout(() => {
+      if (!active) return;
+      controller.abort();
+      setRestoreDelayed(true);
+      setAuthChecking(false);
+    }, 8_000);
+
+    void AuthApi.restore(controller.signal)
       .then((account) => {
-        if (active) setUser(account);
+        if (active && !controller.signal.aborted) setUser(account);
       })
       .finally(() => {
-        if (active) setAuthChecking(false);
+        if (!active) return;
+        window.clearTimeout(timeout);
+        setAuthChecking(false);
       });
+
     return () => {
       active = false;
+      controller.abort();
+      window.clearTimeout(timeout);
     };
   }, []);
 
@@ -2104,7 +2122,7 @@ const App = () => {
   }
 
   if (!user) {
-    return <AuthScreen onLogin={(account) => {
+    return <AuthScreen restoreDelayed={restoreDelayed} onLogin={(account) => {
       setUser(account);
       Session.clear("user");
     }} />;
