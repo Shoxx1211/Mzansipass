@@ -289,6 +289,18 @@ export const AuthApi = {
     accessToken = null;
   },
 
+  async linkGoogle(credential: string): Promise<void> {
+    if (!accessToken) throw new Error("Sign in with your current account first.");
+    await post<{message:string}>("google/link", {credential}, false, `Bearer ${accessToken}`);
+  },
+
+  async deleteWithGoogle(credential: string): Promise<void> {
+    if (!accessToken) throw new Error("Sign in again before deleting this account.");
+    await post<{message:string}>("google/delete", {credential}, false, `Bearer ${accessToken}`);
+    authGeneration += 1;
+    accessToken = null;
+  },
+
   async deleteAccount(password: string): Promise<void> {
     if (!accessToken) {
       throw new Error("Please sign in again.");
