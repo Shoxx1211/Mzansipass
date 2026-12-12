@@ -111,9 +111,10 @@ export class RecommendationEngine {
 
       const network = zone.canonicalNetwork;
 
-      // Rea Vaya uses the evidence-based runtime engine below.
-      // Never send it through the older configured-stop approximation.
-      if (network === "Rea Vaya") {
+      // Rea Vaya and Gautrain have their own published-evidence engines.
+      // Never show an outdated distance-zone Gautrain price alongside the
+      // station-to-station published fare matrix.
+      if (network === "Rea Vaya" || network === "Gautrain") {
         continue;
       }
 

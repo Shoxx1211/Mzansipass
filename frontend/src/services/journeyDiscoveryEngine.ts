@@ -456,6 +456,27 @@ const isPeakFarePeriod = (
   );
 };
 
+const gautrainPayAsYouGo = (
+  originStationId: string,
+  destinationStationId: string,
+  fares: GautrainFareData,
+): { peak: number; offPeak: number } | null => {
+  const originKey = gautrainStationKey(originStationId, fares);
+  const destinationKey = gautrainStationKey(destinationStationId, fares);
+  if (!originKey || !destinationKey || originKey === destinationKey) return null;
+  const lookup = (matrix: FareMatrix): number | null => {
+    const from = matrix.stationOrder.indexOf(originKey);
+    const to = matrix.stationOrder.indexOf(destinationKey);
+    if (from < 0 || to < 0) return null;
+    const amount = matrix.values[from]?.[to];
+    return typeof amount === "number" && Number.isFinite(amount) && amount > 0
+      ? amount : null;
+  };
+  const peak = lookup(fares.payAsYouGo.peakFares);
+  const offPeak = lookup(fares.payAsYouGo.offPeakFares);
+  return peak === null || offPeak === null ? null : { peak, offPeak };
+};
+
 const gautrainFare = (
   originStationId: string,
   destinationStationId: string,
@@ -658,6 +679,11 @@ const directGautrainCandidates = (
         fare === null
           ? "unverified"
           : "verified",
+      gautrainPayAsYouGo: gautrainPayAsYouGo(
+        originMatch.station.stationId,
+        destinationMatch.station.stationId,
+        fares,
+      ) ?? undefined,
       timeStatus: "unverified",
       evidenceStatus:
         "published-service-membership",
@@ -1319,6 +1345,11 @@ const gautrainRoadAccessCandidates = (
               },
             ],
       fareStatus: "unverified",
+      gautrainPayAsYouGo: gautrainPayAsYouGo(
+        originMatch.station.stationId,
+        destinationMatch.station.stationId,
+        fares,
+      ) ?? undefined,
       timeStatus: "unverified",
       evidenceStatus:
         "multi-operator-published-connection",
@@ -2052,17 +2083,23 @@ const dedupeRecommendations = (
   recommendations: TransportRecommendation[],
 ): TransportRecommendation[] => {
   const seen = new Set<string>();
+  const seenDirectGautrainPairs = new Set<string>();
 
-  return recommendations.filter(
-    (recommendation) => {
-      if (seen.has(recommendation.id)) {
-        return false;
-      }
+  return recommendations.filter((recommendation) => {
+    if (seen.has(recommendation.id)) return false;
+    seen.add(recommendation.id);
 
-      seen.add(recommendation.id);
-      return true;
-    },
-  );
+    // Service data may name the same station-to-station rail journey under
+    // more than one published line. That is NOT a second ticket price.
+    if (recommendation.id.startsWith("discovery:gautrain:") &&
+        recommendation.direct === true && recommendation.journeyLegs?.length === 1) {
+      const leg = recommendation.journeyLegs[0];
+      const key = `${leg.operator}:${leg.from}:${leg.to}`;
+      if (seenDirectGautrainPairs.has(key)) return false;
+      seenDirectGautrainPairs.add(key);
+    }
+    return true;
+  });
 };
 
 export class JourneyDiscoveryEngine {

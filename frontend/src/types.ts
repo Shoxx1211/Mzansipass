@@ -390,6 +390,9 @@ export interface TransportRecommendation {
   routeCodes?: string[];
   transferStops?: string[];
   journeyLegs?: JourneyLeg[];
+  /** Operator's peak/off-peak pay-as-you-go fare for one Gautrain rail leg;
+   * access taxis/buses and parking are NOT included. */
+  gautrainPayAsYouGo?: { peak: number; offPeak: number };
   /** Broad illustrative price guidance, not a published fare. */
   fareEstimateRange?: {
     minimum: number;
