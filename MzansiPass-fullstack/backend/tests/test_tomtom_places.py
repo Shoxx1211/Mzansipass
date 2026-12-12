@@ -67,6 +67,8 @@ class TomTomProxyTests(unittest.TestCase):
         self.assertEqual(keyword_args["params"]["key"], "PRIVATE_TEST_VALUE")
         self.assertEqual(keyword_args["params"]["geobias"], "point:-25.65,28.16")
         self.assertEqual(keyword_args["params"]["countrySet"], "ZA")
+        self.assertEqual(keyword_args["params"]["language"], "en-GB")
+        self.assertNotEqual(keyword_args["params"]["language"], "en-ZA")
 
     def test_rejects_non_south_african_points(self):
         class FakeResponse:
@@ -108,6 +110,21 @@ class TomTomProxyTests(unittest.TestCase):
         self.assertEqual(final.status_code, 429)
         self.assertEqual(final.headers["Retry-After"], "60")
         self.assertEqual(upstream.call_count, 20)
+
+    def test_upstream_bad_request_logs_status_not_key(self):
+        class BadRequestResponse:
+            status_code = 400
+
+        with patch.dict(os.environ, {"TOMTOM_API_KEY": "SECRET_TEST_VALUE"}), patch(
+            "tomtom_places.requests.get", return_value=BadRequestResponse()
+        ):
+            with self.assertLogs(self.app.logger.name, level="WARNING") as logs:
+                response = self.client.post("/api/places/search", json={"q": "Stefanos Amandasig"})
+        self.assertEqual(response.status_code, 502)
+        self.assertIn("HTTP 400", " ".join(logs.output))
+        self.assertNotIn("SECRET_TEST_VALUE", " ".join(logs.output))
+        self.assertNotIn("Stefanos Amandasig", " ".join(logs.output))
+        self.assertNotIn("SECRET_TEST_VALUE", response.get_data(as_text=True))
 
     def test_upstream_secret_never_leaks_on_error(self):
         class BrokenResponse:

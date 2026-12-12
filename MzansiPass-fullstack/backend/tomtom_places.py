@@ -12,7 +12,7 @@ import time
 from urllib.parse import quote
 
 import requests
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 tomtom_places_bp = Blueprint("tomtom_places", __name__)
 _WINDOW_SECONDS = 60
@@ -103,7 +103,9 @@ def tomtom_places():
 
     params = {
         "key": key, "countrySet": "ZA", "limit": "10",
-        "language": "en-ZA", "typeahead": "true",
+        # TomTom Search API supports en-GB but NOT en-ZA; an unsupported
+        # language makes the upstream return HTTP 400 (surfaced as 502).
+        "language": "en-GB", "typeahead": "true",
     }
     lat = _optional_number(body.get("lat"), -35, -22)
     lng = _optional_number(body.get("lng"), 16, 33)
@@ -121,10 +123,21 @@ def tomtom_places():
             return jsonify(message="Place-search provider authentication failed."), 503
         if upstream.status_code == 429:
             return jsonify(message="Place-search provider rate limit reached."), 503
-        upstream.raise_for_status()
+        if upstream.status_code >= 400:
+            # The upstream URL contains our key. Log *only* the HTTP status,
+            # never the exception or response body, so secrets stay private.
+            current_app.logger.warning(
+                "TomTom Search request rejected: upstream HTTP %d",
+                upstream.status_code,
+            )
+            return jsonify(message="Additional place search is temporarily unavailable."), 502
         data = upstream.json()
-    except (requests.RequestException, ValueError):
+    except (requests.RequestException, ValueError) as error:
         # Never log an exception URL: it may include the TomTom API key.
+        current_app.logger.warning(
+            "TomTom Search transport/response error: %s",
+            type(error).__name__,
+        )
         return jsonify(message="Additional place search is temporarily unavailable."), 502
 
     raw_results = data.get("results") if isinstance(data, dict) else None
