@@ -106,6 +106,7 @@ def create_app():
     app.register_blueprint(dashboard_bp, url_prefix="/agency")
     app.register_blueprint(agency_trips_bp, url_prefix="/agency")
     app.register_blueprint(tomtom_places_bp)
+    app.register_blueprint(google_signin_bp, url_prefix="/auth")
 
     # =====================================================
     # HEALTH / META
