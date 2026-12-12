@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import AuthScreen from "../features/auth/AuthScreen";
+import { GoogleSignInButton } from "../features/auth/GoogleSignInButton";
+import { Capacitor } from "@capacitor/core";
 import { Layout } from "./Layout";
 
 import { GeminiNavigator } from "../features/navigation/GeminiNavigator";
@@ -104,6 +106,7 @@ const EMPTY_ROUTE_PLAN: RoutePlanSummary = {
 };
 
 const MAPBOX_TOKEN = import.meta.env["VITE_MAPBOX_TOKEN"]?.trim() ?? "";
+const GOOGLE_WEB_ENABLED = Boolean(import.meta.env["VITE_GOOGLE_CLIENT_ID"]?.trim()) && !Capacitor.isNativePlatform();
 
 const TRIP_GPS_STALE_MS = 20_000;
 // Hidden developer testing only: the commuter never sees GIS diagnostics.
@@ -406,6 +409,8 @@ const App = () => {
   const [pendingRecovery, setPendingRecovery] = useState<SavedActiveTrip | null>(null);
   const [accountError, setAccountError] = useState<string | null>(null);
   const [accountBusy, setAccountBusy] = useState(false);
+  const [googleAction, setGoogleAction] = useState<"link" | "delete" | null>(null);
+  const [googleActionStatus, setGoogleActionStatus] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabType>("home");
 
   // ====================================================
@@ -2072,6 +2077,47 @@ const App = () => {
     }
   }, [user, accountBusy, tripState, verifyTrip, resetAllTripState]);
 
+  // Existing password users explicitly approve linking the same Google email.
+  // Google-only users can also reauthenticate without an impossible password.
+  const applyGoogleAccountAction = useCallback(async (credential: string) => {
+    if (!user || !googleAction || accountBusy || tripState === TripState.ACTIVE || verifyTrip) return;
+    if (googleAction === "delete" && !window.confirm(
+      "Permanently delete this account and its local journey history? This cannot be undone.",
+    )) {
+      setGoogleAction(null);
+      return;
+    }
+    setAccountBusy(true);
+    setAccountError(null);
+    try {
+      if (googleAction === "link") {
+        await AuthApi.linkGoogle(credential);
+        setGoogleActionStatus("Google sign-in is now linked to your Pulse account.");
+      } else {
+        await AuthApi.deleteWithGoogle(credential);
+        Storage.clear(user.email, "history");
+        Session.clearAll();
+        for (const key of [
+          "pulse_recent_destinations_v1", "pulse_favorite_destinations_v1",
+          "pulse_selected_destination_v1", "pulse_fare_learning_v2",
+          "pulse_active_trip_v2", "pulse_last_location_v2",
+          "pulse_tracking_state_v2", "pulse_offline_queue",
+        ]) {
+          try { localStorage.removeItem(key); sessionStorage.removeItem(key); } catch { /* best effort */ }
+        }
+        setHistory([]);
+        resetAllTripState();
+        setUser(null);
+        setActiveTab("home");
+      }
+      setGoogleAction(null);
+    } catch (error) {
+      setAccountError(error instanceof Error ? error.message : "Unable to verify the Google account.");
+    } finally {
+      setAccountBusy(false);
+    }
+  }, [user, googleAction, accountBusy, tripState, verifyTrip, resetAllTripState]);
+
   // ====================================================
   // SAVE ACTIVE TRIP
   // ====================================================
@@ -2827,6 +2873,7 @@ const App = () => {
                     Account verified by Pulse. Journey history is still stored on this device during the technical pilot.
                   </p>
                   {accountError && <p role="alert" className="mt-2 text-xs text-red-200">{accountError}</p>}
+                  {googleActionStatus && <p role="status" className="mt-2 text-xs text-emerald-200">{googleActionStatus}</p>}
                   <div className="mt-3 flex flex-wrap gap-3">
                     <button type="button" disabled={accountBusy || tripState === TripState.ACTIVE || Boolean(verifyTrip)}
                       onClick={() => void signOut()} className="rounded-xl bg-white/10 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">
@@ -2837,6 +2884,34 @@ const App = () => {
                       Delete my account
                     </button>
                   </div>
+                  {GOOGLE_WEB_ENABLED && (
+                    <div className="mt-4 space-y-2 border-t border-white/10 pt-4">
+                      <p className="text-sm font-semibold text-white">Google sign-in</p>
+                      <p className="text-xs leading-5 text-white/60">Link your Pulse account to Google so future sign-ins won't require a password.</p>
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" disabled={accountBusy || tripState === TripState.ACTIVE || Boolean(verifyTrip)}
+                          onClick={() => { setGoogleAction("link"); setAccountError(null); }}
+                          className="rounded-xl border border-cyan-300/30 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-50">
+                          Link my Google account
+                        </button>
+                        <button type="button" disabled={accountBusy || tripState === TripState.ACTIVE || Boolean(verifyTrip)}
+                          onClick={() => { setGoogleAction("delete"); setAccountError(null); }}
+                          className="rounded-xl border border-red-300/30 px-3 py-2 text-xs font-semibold text-red-200 disabled:opacity-50">
+                          Delete with Google verification
+                        </button>
+                      </div>
+                      {googleAction && (
+                        <div className="space-y-2 rounded-xl bg-white/[0.04] p-3">
+                          <p className="text-xs text-white/70">{googleAction === "link"
+                            ? "Continue with the Google account using your Pulse email."
+                            : "Verify your linked Google account to delete Pulse data."}</p>
+                          <GoogleSignInButton disabled={accountBusy} onCredential={(token) => void applyGoogleAccountAction(token)}/>
+                          <button type="button" onClick={() => setGoogleAction(null)}
+                            className="text-xs font-semibold text-white/50">Cancel</button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {history.length === 0 ? (

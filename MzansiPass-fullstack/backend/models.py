@@ -64,6 +64,24 @@ class User(db.Model):
         return bcrypt.check_password_hash(self.password_hash, password)
 
 
+
+# ======================================================
+# PASSENGER GOOGLE ACCOUNT LINK (NO EMAIL-ONLY AUTH)
+# ======================================================
+
+class GoogleIdentity(db.Model):
+    __tablename__ = "google_identities"
+
+    id = db.Column(db.Integer, primary_key=True)
+    google_subject = db.Column(db.String(255), nullable=False, unique=True, index=True)
+    user_id = db.Column(
+        db.Integer, db.ForeignKey("users.id"), nullable=False, unique=True, index=True
+    )
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    user = db.relationship("User", backref=db.backref("google_identity", uselist=False))
+
+
 # ======================================================
 # VIRTUAL / NFC CARDS
 # ======================================================
