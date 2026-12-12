@@ -31,7 +31,6 @@ import {
   type TrackedJourneyLeg,
 } from "../types";
 
-import { DestinationEngine } from "../services/destinationEngine";
 import { FareEngine, getOperatorFareGuide, getTaxiFareGuide } from "../services/fareService";
 import { HabitEngine } from "../services/habitEngine";
 import { RecommendationEngine } from "../services/recommendationEngine";
@@ -737,7 +736,9 @@ const App = () => {
     setNetwork(null);
     setEstimatedFare(null);
     setRoutePlan(EMPTY_ROUTE_PLAN);
-    setPlanningStep("transport");
+    // Free-text AI destinations must first be confirmed on the map.
+    setPlanningStep("destination");
+    setError("Choose the exact result in place search, or enter latitude, longitude.");
     setActiveTab("home");
   }, []);
 
@@ -892,6 +893,13 @@ const App = () => {
       return;
     }
 
+    // Never treat a generic suburb or old free-text value as precise.
+    if (!destinationToLocation(resolvedDestination)) {
+      setPlanningStep("destination");
+      setError("Choose a precisely located destination in search results or paste latitude, longitude.");
+      return;
+    }
+
     setError(null);
 
     try {
@@ -915,7 +923,7 @@ const App = () => {
           "Pulse needs your location before it can compare public transport routes.",
       );
     }
-  }, [destination, location, plannerOrigin]);
+  }, [destination, location, plannerOrigin, resolvedDestination]);
 
   const retryPlannerLocation = useCallback(async () => {
     setError(null);
@@ -952,42 +960,13 @@ const App = () => {
         let effectiveDestination =
           resolvedDestination;
 
-        if (
-          !destinationToLocation(
-            effectiveDestination,
-          )
-        ) {
-          try {
-            const fallbackPlace =
-              await DestinationEngine.geocode(
-                destination.trim(),
-              );
-
-            if (fallbackPlace) {
-              effectiveDestination = {
-                id:
-                  `pulse-fallback:${fallbackPlace.placeId ?? destination.trim().toLowerCase()}`,
-                name:
-                  resolvedDestination?.name ??
-                  fallbackPlace.formattedAddress,
-                label:
-                  resolvedDestination?.label ??
-                  fallbackPlace.formattedAddress,
-                lat:
-                  fallbackPlace.location.lat,
-                lng:
-                  fallbackPlace.location.lng,
-                category:
-                  resolvedDestination?.category,
-                source: "pulse",
-              };
-            }
-          } catch (fallbackGeocodeError) {
-            console.warn(
-              "Pulse fallback geocoder unavailable:",
-              fallbackGeocodeError,
-            );
+        if (!destinationToLocation(effectiveDestination)) {
+          if (!cancelled) {
+            setError("Select an exact destination from search results before planning.");
+            setPlanningStep("destination");
+            setIsPlanning(false);
           }
+          return;
         }
 
         let nextRoutePlan: RoutePlanSummary = EMPTY_ROUTE_PLAN;
@@ -1008,32 +987,7 @@ const App = () => {
           }
         }
 
-        // 2) Existing Pulse DestinationEngine fallback.
-        // Deterministic development tests skip text fallback so the exact
-        // coordinates selected in Journey Test Lab remain the source of truth.
-        if (nextRoutePlan.distanceKm === null && !plannerOriginIsTest) {
-          try {
-            const result = await DestinationEngine.plan({
-              origin,
-              destination: destination.trim().toLowerCase(),
-            });
-
-            if (Number.isFinite(result.distance) && result.distance > 0) {
-              nextRoutePlan = {
-                distanceKm: result.distance,
-                roadDurationSeconds: null,
-                source: "destination-engine",
-              };
-            }
-          } catch (destinationEngineError) {
-            console.warn(
-              "DestinationEngine route planning unavailable:",
-              destinationEngineError,
-            );
-          }
-        }
-
-        // 3) Last-resort coordinate estimate. It is deliberately labelled
+        // 2) Last-resort coordinate estimate. It is deliberately labelled
         // approximate in the UI and should not be mistaken for road geometry.
         if (
           nextRoutePlan.distanceKm === null &&
