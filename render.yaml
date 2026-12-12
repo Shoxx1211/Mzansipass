@@ -14,6 +14,12 @@ services:
     envVars:
       - key: VITE_MAPBOX_TOKEN
         sync: false
+      # Public browser OAuth client ID. Not a secret; key is activated only
+      # after Google Cloud has authorised Pulse's JavaScript origin.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: VITE_GOOGLE_CLIENT_ID
+        sync: false
       - key: SECRET_KEY
         generateValue: true
       - key: JWT_SECRET_KEY
