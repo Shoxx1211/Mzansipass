@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 import { AuthApi, type PassengerAccount } from "../../services/authApi";
 
 interface AuthScreenProps {
@@ -10,6 +11,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -37,6 +39,21 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false
     }
   };
 
+  const handleGoogleCredential = useCallback(async (credential: string) => {
+    if (isLoading) return;
+    setIsLoading(true);
+    setMessage(null);
+    try {
+      const account = await AuthApi.signInWithGoogle(credential);
+      setPassword("");
+      onLogin(account);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Google sign-in is unavailable. Use email and password.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isLoading, onLogin]);
+
   return (
     <main className="flex min-h-[100dvh] items-center justify-center bg-[#040917] px-4 py-10 text-white">
       <div className="w-full max-w-[430px]">
@@ -60,7 +77,15 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false
             </p>
           )}
 
-          <form onSubmit={(event) => void handleSubmit(event)} className="mt-6 space-y-4">
+          <div className="mt-6">
+            <GoogleSignInButton onCredential={(token) => void handleGoogleCredential(token)} disabled={isLoading}/>
+          </div>
+          <div className="my-4 flex items-center gap-3 text-xs text-white/40">
+            <span className="h-px flex-1 bg-white/10"/>
+            <span>Or sign in with email</span>
+            <span className="h-px flex-1 bg-white/10"/>
+          </div>
+          <form onSubmit={(event) => void handleSubmit(event)} className="mt-4 space-y-4">
             <label className="block text-xs font-semibold text-white/65">
               Email
               <input
@@ -77,7 +102,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false
             <label className="block text-xs font-semibold text-white/65">
               Password
               <input
-                type="password"
+                type={showPassword ? "text" : "password"}
                 autoComplete={mode === "register" ? "new-password" : "current-password"}
                 required
                 minLength={mode === "register" ? 12 : undefined}
@@ -85,8 +110,12 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 className="mt-2 h-12 w-full rounded-xl border border-white/10 bg-black/25 px-4 text-sm text-white outline-none focus:border-cyan-300/40"
-                placeholder={mode === "register" ? "12 or more characters" : "Your password"}
+                placeholder={mode === "register" ? "A memorable passphrase (12+ characters)" : "Your password"}
               />
+              <button type="button" onClick={() => setShowPassword(v => !v)}
+                className="mt-2 text-xs font-semibold text-cyan-200/85">
+                {showPassword ? "Hide password" : "Show password"}
+              </button>
             </label>
 
             {message && (
