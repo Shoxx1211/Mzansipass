@@ -13,6 +13,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const hasGoogleOption = Boolean(import.meta.env["VITE_GOOGLE_CLIENT_ID"]?.trim()) && !Capacitor.isNativePlatform();
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -78,14 +79,18 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false
             </p>
           )}
 
-          <div className="mt-6">
-            <GoogleSignInButton onCredential={(token) => void handleGoogleCredential(token)} disabled={isLoading}/>
-          </div>
-          <div className="my-4 flex items-center gap-3 text-xs text-white/40">
-            <span className="h-px flex-1 bg-white/10"/>
-            <span>Or sign in with email</span>
-            <span className="h-px flex-1 bg-white/10"/>
-          </div>
+          {hasGoogleOption && (
+            <>
+              <div className="mt-6">
+                <GoogleSignInButton onCredential={(token) => void handleGoogleCredential(token)} disabled={isLoading}/>
+              </div>
+              <div className="my-4 flex items-center gap-3 text-xs text-white/40">
+                <span className="h-px flex-1 bg-white/10"/>
+                <span>Or sign in with email</span>
+                <span className="h-px flex-1 bg-white/10"/>
+              </div>
+            </>
+          )}
           <form onSubmit={(event) => void handleSubmit(event)} className="mt-4 space-y-4">
             <label className="block text-xs font-semibold text-white/65">
               Email
