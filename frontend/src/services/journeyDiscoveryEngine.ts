@@ -1986,6 +1986,7 @@ const putcoServiceAreaCandidates = (
       badges: [
         "PUBLISHED_CONNECTION",
         "FARE_VERIFY",
+        "OPERATOR_CONFIRMATION_REQUIRED",
       ],
       color: "#38BDF8",
       confidence: 0.58,
@@ -1999,7 +2000,7 @@ const putcoServiceAreaCandidates = (
       timeStatus: "unverified",
       evidenceStatus:
         "published-service-area",
-      selectable: false,
+      selectable: true,
     },
   ];
 };
@@ -2061,6 +2062,7 @@ const prasaServiceAreaCandidates = (
       badges: [
         "OFFICIAL_SERVICE",
         "FARE_VERIFY",
+        "OPERATOR_CONFIRMATION_REQUIRED",
       ],
       color: "#22C55E",
       confidence: 0.62,
@@ -2074,7 +2076,7 @@ const prasaServiceAreaCandidates = (
       timeStatus: "unverified",
       evidenceStatus:
         "published-service-area",
-      selectable: false,
+      selectable: true,
     },
   ];
 };
@@ -2165,7 +2167,7 @@ export class JourneyDiscoveryEngine {
     const tshwaneTerminals =
       tshwaneTerminalModule.default as TshwaneBusTerminal[];
 
-    return dedupeRecommendations([
+    const allCandidates = dedupeRecommendations([
       ...directGautrainCandidates(
         origin,
         destination,
@@ -2216,10 +2218,23 @@ export class JourneyDiscoveryEngine {
         destination,
       ),
     ])
-      .sort(
-        (a, b) =>
-          b.score - a.score,
-      )
-      .slice(0, MAX_RESULTS);
+      .sort((a, b) => b.score - a.score);
+    const shortList = allCandidates.slice(0, MAX_RESULTS);
+    // PUTCO has operator-area evidence but no integrated route geometry yet.
+    // Always retain the available named operator choice before truncating the
+    // long list of GIS routes and unselectable network hints.
+    for (const operator of ["Putco", "Metrorail"] as const) {
+      const candidate = allCandidates.find(rec =>
+        rec.mode === operator && rec.evidenceStatus === "published-service-area");
+      if (!candidate || shortList.some(rec => rec.id === candidate.id)) continue;
+      const replaceAt = shortList.reduce((last, rec, index) =>
+        rec.selectable === false && rec.mode !== "Metrorail" && rec.mode !== "Putco" ? index : last, -1);
+      const index = replaceAt >= 0 ? replaceAt
+        : shortList.reduce((last, rec, index) =>
+            rec.mode !== "Metrorail" && rec.mode !== "Putco" ? index : last, -1);
+      if (index >= 0) shortList[index] = candidate;
+      else if (shortList.length < MAX_RESULTS) shortList.push(candidate);
+    }
+    return shortList;
   }
 }

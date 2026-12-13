@@ -101,6 +101,10 @@ export function PublishedFaresPanel({ operator }: { operator: string }) {
         className="block min-h-9 py-2 text-xs font-bold text-cyan-200 underline underline-offset-4">
         Find your official PUTCO zone ↗
       </a>
+      <a href="https://putco.co.za/tickets-route-finder/" target="_blank" rel="noopener noreferrer"
+        className="block min-h-9 py-2 text-xs font-bold text-cyan-200 underline underline-offset-4">
+        Check PUTCO routes and ticket availability ↗
+      </a>
       <p className="text-[11px] text-white/50">
         The exact Soweto zone and ticket must match before Pulse can show a specific price.
       </p>

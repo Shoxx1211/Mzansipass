@@ -39,11 +39,14 @@ describe("PRASA Gauteng pilot corridor graph", () => {
     expect(getBoardingHint(options[0])).toContain("Closest mapped rail stop:");
   });
 
-  it("keeps longer access to rail from masquerading as a complete journey", () => {
+  it("lets commuters choose mapped PRASA rail with a separately unverified access leg", () => {
     const choices = discoverMetrorailCorridor(loc(-26.2678,27.8585),loc(-26.19767,28.04231));
     expect(choices).toHaveLength(1);
-    expect(choices[0].selectable).toBe(false);
+    expect(choices[0].selectable).toBe(true);
     expect(choices[0].badges).toContain("ACCESS_REQUIRED");
+    expect(choices[0].journeyLegs?.[0]?.from).toContain("station");
+    expect(choices[0].fareStatus).toBe("unverified");
+    expect(choices[0].reason).toContain("reach/leave the mapped station");
   });
 
   it("does not call a different destination a direct PRASA trip", () => {
