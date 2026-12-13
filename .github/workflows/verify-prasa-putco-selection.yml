@@ -1,0 +1,35 @@
+name: Verify selectable PRASA and PUTCO beta
+
+on:
+  push:
+    branches: [feat/prasa-putco-selectable-beta]
+  pull_request:
+    branches: [pulse-mvp-integration]
+    paths:
+      - "frontend/src/services/metrorailDiscovery.ts"
+      - "frontend/src/services/journeyDiscoveryEngine.ts"
+      - "frontend/src/services/recommendationEngine.ts"
+      - "frontend/src/features/planner/SimpleTransportOptions.tsx"
+      - "frontend/src/app/App.tsx"
+      - "frontend/tests/metrorailDiscovery.test.ts"
+      - "frontend/tests/putcoPrasaSelection.test.tsx"
+      - ".github/workflows/verify-prasa-putco-selection.yml"
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Run all commuter tests and type-checked production build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test -- --run
+          npm run build
