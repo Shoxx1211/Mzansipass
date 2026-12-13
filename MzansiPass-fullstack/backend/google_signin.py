@@ -25,6 +25,21 @@ from google.auth.exceptions import GoogleAuthError
 from models import db, User, UserRole, GoogleIdentity
 
 google_signin_bp = Blueprint("google_signin", __name__)
+
+@google_signin_bp.get("/google/config")
+def public_google_config():
+    """Public OAuth client ID for browser sign-in; never a client secret.
+
+    Render's runtime environment is the source of truth. Vite build-time
+    values can be absent or stale after environment variable changes.
+    """
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    if not client_id.endswith(".apps.googleusercontent.com"):
+        client_id = ""
+    response = jsonify({"clientId": client_id, "enabled": bool(client_id)})
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
 _lock = threading.Lock()
 _visits = defaultdict(deque)
 
