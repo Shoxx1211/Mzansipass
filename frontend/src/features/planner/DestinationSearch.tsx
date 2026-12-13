@@ -52,7 +52,7 @@ export interface DestinationPlace {
 interface DestinationSearchProps {
   destination: string;
   setDestination: (value: string) => void;
-  onSearch: () => void;
+  onSearch: (selected?: DestinationPlace) => void;
   loading?: boolean;
   enableVoiceSearch?: boolean;
   showRecentSearches?: boolean;
@@ -493,9 +493,10 @@ export const DestinationSearch = ({
     [destination, onDestinationResolved, recentPlaces],
   );
 
-  const continueToRoute = useCallback(() => {
-    // Let React commit setDestination() before App.tsx reads the parent value.
-    window.setTimeout(() => onSearch(), 0);
+  const continueToRoute = useCallback((selected: DestinationPlace) => {
+    // Pass the selected coordinates explicitly. An earlier click callback
+    // may still close over React state from before setDestination() completed.
+    window.setTimeout(() => onSearch(selected), 0);
   }, [onSearch]);
 
   const selectPlace = useCallback(
@@ -513,7 +514,7 @@ export const DestinationSearch = ({
       setActiveIndex(-1);
       setSearchError(null);
 
-      if (continueImmediately) continueToRoute();
+      if (continueImmediately) continueToRoute(place);
     },
     [continueToRoute, persistResolvedPlace, setDestination],
   );
