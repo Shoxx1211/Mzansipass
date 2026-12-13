@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import AuthScreen from "../features/auth/AuthScreen";
 import { GoogleSignInButton } from "../features/auth/GoogleSignInButton";
 import { useGoogleClientId } from "../hooks/useGoogleClientId";
-import { Capacitor } from "@capacitor/core";
 import { Layout } from "./Layout";
 
 import { GeminiNavigator } from "../features/navigation/GeminiNavigator";
