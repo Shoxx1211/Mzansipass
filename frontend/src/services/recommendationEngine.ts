@@ -111,10 +111,11 @@ export class RecommendationEngine {
 
       const network = zone.canonicalNetwork;
 
-      // Rea Vaya and Gautrain have their own published-evidence engines.
-      // Never show an outdated distance-zone Gautrain price alongside the
-      // station-to-station published fare matrix.
-      if (network === "Rea Vaya" || network === "Gautrain") {
+      // Rea Vaya, Gautrain, PRASA and PUTCO now use their own
+      // evidence-based discovery paths. Configured stops are not proof of a
+      // real PUTCO bus or Metrorail station-to-station connection.
+      if (network === "Rea Vaya" || network === "Gautrain" ||
+          network === "Metrorail" || network === "Putco") {
         continue;
       }
 
