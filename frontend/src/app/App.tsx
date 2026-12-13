@@ -1544,6 +1544,11 @@ const App = () => {
   // ====================================================
 
   const startTrip = useCallback(async () => {
+    if (selectedRecommendation?.evidenceStatus === "published-service-area" &&
+        !operatorServiceConfirmed) {
+      setError("Confirm your actual operator service and boarding point before starting the GPS trip recorder.");
+      return;
+    }
     if (!network) {
       setError("Choose a transport option before starting your journey.");
       return;
@@ -1744,6 +1749,7 @@ const App = () => {
     plannerOriginIsTest,
     livePlannerOrigin,
     selectedRecommendation,
+    operatorServiceConfirmed,
     routePlan.distanceKm,
     routePlan.source,
     estimatedFare,
@@ -2561,7 +2567,11 @@ const App = () => {
                                 </h3>
                               </div>
 
-                              {selectedRecommendation.direct === false && (
+                              {selectedRecommendation.evidenceStatus === "published-service-area" ? (
+                                <span className="shrink-0 rounded-full border border-amber-300/20 bg-amber-300/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-100">
+                                  Operator only
+                                </span>
+                              ) : selectedRecommendation.direct === false && (
                                 <span className="shrink-0 rounded-full border border-violet-400/20 bg-violet-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-violet-200">
                                   Multi-modal
                                 </span>
@@ -2649,7 +2659,11 @@ const App = () => {
                                 Distance
                               </p>
                               <p className="mt-1.5 text-lg font-black text-white">
-                                {formatDistance(routePlan.distanceKm)}
+                                {selectedRecommendation.mode === "Putco" || selectedRecommendation.mode === "Metrorail"
+                                  ? selectedRecommendation.serviceDistanceKm !== undefined
+                                    ? formatDistance(selectedRecommendation.serviceDistanceKm)
+                                    : "Not verified"
+                                  : formatDistance(routePlan.distanceKm)}
                               </p>
                             </div>
 
@@ -2658,9 +2672,11 @@ const App = () => {
                                 Time
                               </p>
                               <p className="mt-1.5 text-lg font-black text-white">
-                                {plannedDurationSeconds > 0
-                                  ? formatDuration(plannedDurationSeconds)
-                                  : "Not verified"}
+                                {selectedRecommendation.evidenceStatus === "published-service-area"
+                                  ? "Not verified"
+                                  : plannedDurationSeconds > 0
+                                    ? formatDuration(plannedDurationSeconds)
+                                    : "Not verified"}
                               </p>
                             </div>
 
@@ -2694,11 +2710,30 @@ const App = () => {
                           )}
                         </div>
 
+                        {selectedRecommendation.evidenceStatus === "published-service-area" && (
+                          <div className="space-y-3 rounded-2xl border border-amber-300/25 bg-amber-300/[0.07] p-4">
+                            <h3 className="text-sm font-bold text-amber-100">
+                              Confirm your {selectedRecommendation.mode === "Putco" ? "PUTCO bus" : "PRASA Metrorail"} service
+                            </h3>
+                            <p className="text-xs leading-5 text-white/75">
+                              This is an operator-area match, not a verified bus/train route between your addresses.
+                              Check the boarding point, direction, current timetable and ticket with the operator.
+                              Pulse will record the trip you actually take, not invent directions.
+                            </p>
+                            <label className="flex items-start gap-3 text-sm leading-5 text-white/90">
+                              <input type="checkbox" checked={operatorServiceConfirmed}
+                                onChange={event => setOperatorServiceConfirmed(event.target.checked)}
+                                className="mt-1 h-5 w-5 shrink-0 accent-emerald-300"/>
+                              <span>I have checked the service and know where to board.</span>
+                            </label>
+                          </div>
+                        )}
+
                         <div className="sticky bottom-4 z-40 pt-3">
                           <button
                             type="button"
                             onClick={() => void startTrip()}
-                            disabled={isStartingTrip}
+                            disabled={isStartingTrip || (selectedRecommendation.evidenceStatus === "published-service-area" && !operatorServiceConfirmed)}
                             className="flex h-16 w-full items-center justify-center gap-3 rounded-[22px] bg-gradient-to-r from-cyan-400 via-cyan-400 to-emerald-400 text-base font-black text-[#031019] shadow-[0_16px_45px_rgba(34,211,238,0.20)] transition hover:brightness-110 active:scale-[0.99] disabled:cursor-wait disabled:opacity-60"
                           >
                             {isStartingTrip ? (
