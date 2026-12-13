@@ -1118,16 +1118,19 @@ const App = () => {
                 ),
               );
 
+        const mappedPrasaJourneys = destinationLocation
+          ? discoverMetrorailCorridor(origin, destinationLocation)
+          : [];
         const rankedRecommendations = [
           ...baseRecommendations,
-          ...discoveryRecommendations.filter(
-            (recommendation) => !recommendationIds.has(recommendation.id),
-          ),
-          ...(
-            destinationLocation
-              ? discoverMetrorailCorridor(origin, destinationLocation)
-              : []
-          ),
+          ...discoveryRecommendations.filter(recommendation =>
+            !recommendationIds.has(recommendation.id) &&
+            // Do not show an approximate Metrorail service-area hint
+            // alongside a more useful real mapped station pair.
+            !(recommendation.mode === "Metrorail" &&
+              recommendation.evidenceStatus === "published-service-area" &&
+              mappedPrasaJourneys.some(rail => rail.selectable !== false))),
+          ...mappedPrasaJourneys,
           ...(roadFallback ? [roadFallback] : []),
         ].sort((a, b) => b.score - a.score);
 
