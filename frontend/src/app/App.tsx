@@ -1137,19 +1137,19 @@ const App = () => {
           const choice = rankedRecommendations.find(rec =>
             rec.mode === operator && rec.selectable !== false);
           if (!choice || combinedRecommendations.some(rec => rec.id === choice.id)) continue;
-          const replaceAt = combinedRecommendations.findLastIndex(rec =>
-            rec.selectable === false && rec.mode !== "Taxi");
+          const replaceAt = combinedRecommendations.reduce((last, rec, index) =>
+            rec.selectable === false && rec.mode !== "Taxi" ? index : last, -1);
           const index = replaceAt >= 0 ? replaceAt
-            : combinedRecommendations.findLastIndex(rec =>
-                rec.mode !== "Taxi" && rec.mode !== "Metrorail" && rec.mode !== "Putco");
+            : combinedRecommendations.reduce((last, rec, index) =>
+                rec.mode !== "Taxi" && rec.mode !== "Metrorail" && rec.mode !== "Putco" ? index : last, -1);
           if (index >= 0) combinedRecommendations[index] = choice;
           else if (combinedRecommendations.length < 10) combinedRecommendations.push(choice);
         }
         // The taxi road possibility is useful even without an indexed route:
         // retain it instead of losing it to many GIS-only candidates.
         if (roadFallback && !combinedRecommendations.some((rec) => rec.id === roadFallback.id)) {
-          const replaceAt = combinedRecommendations.findLastIndex(rec =>
-            rec.selectable === false && rec.mode !== "Metrorail" && rec.mode !== "Putco");
+          const replaceAt = combinedRecommendations.reduce((last, rec, index) =>
+            rec.selectable === false && rec.mode !== "Metrorail" && rec.mode !== "Putco" ? index : last, -1);
           if (replaceAt >= 0) combinedRecommendations[replaceAt] = roadFallback;
           else if (combinedRecommendations.length < 10) combinedRecommendations.push(roadFallback);
           // Never evict a selectable PRASA or PUTCO option to force a generic
