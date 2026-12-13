@@ -11,14 +11,15 @@ type GoogleIdentityApi = {
 };
 type GoogleWindow = Window & { google?: { accounts?: { id?: GoogleIdentityApi } } };
 const SCRIPT_ID = "pulse-google-identity-services-script";
-const CLIENT_ID = import.meta.env["VITE_GOOGLE_CLIENT_ID"]?.trim() ?? "";
 
 export function GoogleSignInButton({
   onCredential,
   disabled,
+  clientId,
 }: {
   onCredential: (idToken: string) => void;
   disabled: boolean;
+  clientId: string;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -26,7 +27,7 @@ export function GoogleSignInButton({
   useEffect(() => {
     // Browser/PWA integration only. Android WebViews need a separate
     // Credential Manager flow and OAuth Android client registration.
-    if (!CLIENT_ID || Capacitor.isNativePlatform() || !element.current) return;
+    if (!clientId || Capacitor.isNativePlatform() || !element.current) return;
     let active = true;
     const googleWindow = window as GoogleWindow;
     const draw = () => {
@@ -39,7 +40,7 @@ export function GoogleSignInButton({
       setLoadFailed(false);
       element.current.replaceChildren();
       api.initialize({
-        client_id: CLIENT_ID,
+        client_id: clientId,
         ux_mode: "popup",
         callback: (result) => {
           if (active && typeof result.credential === "string") {
@@ -79,9 +80,9 @@ export function GoogleSignInButton({
       // Keep Google's script cached across sign-in/re-render.
       existing?.removeEventListener("load", draw);
     };
-  }, [onCredential]);
+  }, [clientId, onCredential]);
 
-  if (!CLIENT_ID || Capacitor.isNativePlatform()) return null;
+  if (!clientId || Capacitor.isNativePlatform()) return null;
   return (
     <div aria-label="Google sign-in" className={disabled ? "pointer-events-none opacity-50" : ""}>
       <div className="flex min-h-11 items-center justify-center" ref={element} />
