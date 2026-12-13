@@ -888,8 +888,9 @@ const App = () => {
   [],
 );
 
-  const handleSearch = useCallback(async () => {
-    const cleanDestination = destination.trim();
+  const handleSearch = useCallback(async (selected?: DestinationPlace) => {
+    const effectiveDestination = selected ?? resolvedDestination;
+    const cleanDestination = (selected?.name ?? destination).trim();
 
     if (!cleanDestination) {
       setError("Please enter a destination.");
@@ -902,12 +903,18 @@ const App = () => {
     }
 
     // Never treat a generic suburb or old free-text value as precise.
-    if (!destinationToLocation(resolvedDestination)) {
+    if (!destinationToLocation(effectiveDestination)) {
       setPlanningStep("destination");
       setError("Choose a precisely located destination in search results or paste latitude, longitude.");
       return;
     }
 
+    // An autocomplete selection may arrive before the parent state re-render.
+    // Preserve its exact coordinates rather than rejecting the stale closure.
+    if (selected) {
+      setResolvedDestination(selected);
+      setDestination(selected.name);
+    }
     setError(null);
 
     try {
@@ -2465,7 +2472,7 @@ const App = () => {
                         <DestinationSearch
                           destination={destination}
                           setDestination={handleDestinationChange}
-                          onSearch={() => void handleSearch()}
+                          onSearch={(selected) => void handleSearch(selected)}
                           loading={isPlanning}
                           enableVoiceSearch={true}
                           showRecentSearches={true}
