@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import AuthScreen from "../features/auth/AuthScreen";
 import { GoogleSignInButton } from "../features/auth/GoogleSignInButton";
+import { useGoogleClientId } from "../hooks/useGoogleClientId";
 import { Capacitor } from "@capacitor/core";
 import { Layout } from "./Layout";
 
@@ -106,7 +107,6 @@ const EMPTY_ROUTE_PLAN: RoutePlanSummary = {
 };
 
 const MAPBOX_TOKEN = import.meta.env["VITE_MAPBOX_TOKEN"]?.trim() ?? "";
-const GOOGLE_WEB_ENABLED = Boolean(import.meta.env["VITE_GOOGLE_CLIENT_ID"]?.trim()) && !Capacitor.isNativePlatform();
 
 const TRIP_GPS_STALE_MS = 20_000;
 // Hidden developer testing only: the commuter never sees GIS diagnostics.
@@ -399,6 +399,8 @@ const getMapboxRoadBaseline = async (
 // ======================================================
 
 const App = () => {
+  const { clientId: googleClientId } = useGoogleClientId();
+  const googleWebEnabled = Boolean(googleClientId);
   // ====================================================
   // AUTH / NAVIGATION
   // ====================================================
@@ -910,15 +912,13 @@ const App = () => {
 
     try {
       // A commuter route without an origin is not useful.
-      // In development, Journey Test Lab may provide a deterministic origin.
+      // Don't silently request another 15-second GPS fix when the browser
+      // has already provided an unusable ±20 km network location.
+      // Manual origin selection is valid for PLANNING, never active GPS tracking.
       if (!plannerOrigin) {
-        const fix = await location.requestCurrentLocation();
-        if (!Number.isFinite(fix.accuracy) ||
-            (fix.accuracy ?? 0) <= 0 || (fix.accuracy ?? Infinity) > 250) {
-          setShowOriginPicker(true);
-          setError("Location is too broad to find nearby stops. Choose your starting point.");
-          return;
-        }
+        setShowOriginPicker(true);
+        setError("Choose your starting point from the place search. Your browser's location is not precise enough for nearby transport.");
+        return;
       }
 
       setShowOriginPicker(false);
@@ -929,15 +929,24 @@ const App = () => {
           "Pulse needs your location before it can compare public transport routes.",
       );
     }
-  }, [destination, location, plannerOrigin, resolvedDestination]);
+  }, [destination, plannerOrigin, resolvedDestination]);
 
   const retryPlannerLocation = useCallback(async () => {
     setError(null);
-
     try {
-      await location.retryLocation();
+      const fix = await location.retryLocation();
+      if (Number.isFinite(fix.accuracy) && (fix.accuracy ?? Infinity) > 0 &&
+          (fix.accuracy ?? Infinity) <= 250) {
+        setManualOrigin(null);
+        setManualOriginLabel("");
+        setShowOriginPicker(false);
+      } else {
+        setShowOriginPicker(true);
+        setError("Your device only provided an approximate location. Select a precise street or landmark below instead.");
+      }
     } catch (locationError) {
-      setError(getErrorMessage(locationError));
+      setShowOriginPicker(true);
+      setError("GPS is unavailable. You can still plan by choosing a starting place below.");
     }
   }, [location]);
 
@@ -2445,9 +2454,6 @@ const App = () => {
                             onCancel={() => setShowOriginPicker(false)}
                             onRetryGps={() => {
                               void retryPlannerLocation();
-                              setManualOrigin(null);
-                              setManualOriginLabel("");
-                              setShowOriginPicker(false);
                             }}
                           />
                         )}
@@ -2460,7 +2466,7 @@ const App = () => {
                           destination={destination}
                           setDestination={handleDestinationChange}
                           onSearch={() => void handleSearch()}
-                          loading={location.isLocating && !plannerOriginIsTest}
+                          loading={isPlanning}
                           enableVoiceSearch={true}
                           showRecentSearches={true}
                           showFavorites={true}
@@ -2884,7 +2890,7 @@ const App = () => {
                       Delete my account
                     </button>
                   </div>
-                  {GOOGLE_WEB_ENABLED && (
+                  {googleWebEnabled && (
                     <div className="mt-4 space-y-2 border-t border-white/10 pt-4">
                       <p className="text-sm font-semibold text-white">Google sign-in</p>
                       <p className="text-xs leading-5 text-white/60">Link your Pulse account to Google so future sign-ins won't require a password.</p>
@@ -2905,7 +2911,7 @@ const App = () => {
                           <p className="text-xs text-white/70">{googleAction === "link"
                             ? "Continue with the Google account using your Pulse email."
                             : "Verify your linked Google account to delete Pulse data."}</p>
-                          <GoogleSignInButton disabled={accountBusy} onCredential={(token) => void applyGoogleAccountAction(token)}/>
+                          <GoogleSignInButton clientId={googleClientId} disabled={accountBusy} onCredential={(token) => void applyGoogleAccountAction(token)}/>
                           <button type="button" onClick={() => setGoogleAction(null)}
                             className="text-xs font-semibold text-white/50">Cancel</button>
                         </div>
