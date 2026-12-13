@@ -2227,10 +2227,11 @@ export class JourneyDiscoveryEngine {
       const candidate = allCandidates.find(rec =>
         rec.mode === operator && rec.evidenceStatus === "published-service-area");
       if (!candidate || shortList.some(rec => rec.id === candidate.id)) continue;
-      const replaceAt = shortList.findLastIndex(rec =>
-        rec.selectable === false && rec.mode !== "Metrorail" && rec.mode !== "Putco");
+      const replaceAt = shortList.reduce((last, rec, index) =>
+        rec.selectable === false && rec.mode !== "Metrorail" && rec.mode !== "Putco" ? index : last, -1);
       const index = replaceAt >= 0 ? replaceAt
-        : shortList.findLastIndex(rec => rec.mode !== "Metrorail" && rec.mode !== "Putco");
+        : shortList.reduce((last, rec, index) =>
+            rec.mode !== "Metrorail" && rec.mode !== "Putco" ? index : last, -1);
       if (index >= 0) shortList[index] = candidate;
       else if (shortList.length < MAX_RESULTS) shortList.push(candidate);
     }
