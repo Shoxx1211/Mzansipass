@@ -15,6 +15,7 @@ import {
   type DestinationPlace,
 } from "../features/planner/DestinationSearch";
 import { SimpleTransportOptions } from "../features/planner/SimpleTransportOptions";
+import { PublishedFaresPanel } from "../features/planner/PublishedFaresPanel";
 import { StartingPointPicker } from "../features/planner/StartingPointPicker";
 import {
   DevJourneyTestLab,
@@ -2646,7 +2647,9 @@ const App = () => {
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div>
                               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-300/60">
-                                Ready to go
+                                {selectedRecommendation.evidenceStatus === "published-service-area"
+                                  ? "Operator chosen · route unverified"
+                                  : "Ready to go"}
                               </p>
                               <h3 className="mt-1 text-xl font-black tracking-[-0.025em] text-white">
                                 {destination}
@@ -2715,6 +2718,9 @@ const App = () => {
                           )}
                         </div>
 
+                        {selectedRecommendation.evidenceStatus === "published-service-area" && (
+                          <PublishedFaresPanel operator={selectedRecommendation.mode} />
+                        )}
                         {selectedRecommendation.evidenceStatus === "published-service-area" && (
                           <div className="space-y-3 rounded-2xl border border-amber-300/25 bg-amber-300/[0.07] p-4">
                             <h3 className="text-sm font-bold text-amber-100">
