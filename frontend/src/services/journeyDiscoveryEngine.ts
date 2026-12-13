@@ -1986,6 +1986,7 @@ const putcoServiceAreaCandidates = (
       badges: [
         "PUBLISHED_CONNECTION",
         "FARE_VERIFY",
+        "OPERATOR_CONFIRMATION_REQUIRED",
       ],
       color: "#38BDF8",
       confidence: 0.58,
@@ -1999,7 +2000,7 @@ const putcoServiceAreaCandidates = (
       timeStatus: "unverified",
       evidenceStatus:
         "published-service-area",
-      selectable: false,
+      selectable: true,
     },
   ];
 };
@@ -2061,6 +2062,7 @@ const prasaServiceAreaCandidates = (
       badges: [
         "OFFICIAL_SERVICE",
         "FARE_VERIFY",
+        "OPERATOR_CONFIRMATION_REQUIRED",
       ],
       color: "#22C55E",
       confidence: 0.62,
@@ -2074,7 +2076,7 @@ const prasaServiceAreaCandidates = (
       timeStatus: "unverified",
       evidenceStatus:
         "published-service-area",
-      selectable: false,
+      selectable: true,
     },
   ];
 };
