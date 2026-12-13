@@ -1,6 +1,6 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { GoogleSignInButton } from "./GoogleSignInButton";
-import { Capacitor } from "@capacitor/core";
+import { useGoogleClientId } from "../../hooks/useGoogleClientId";
 import { AuthApi, type PassengerAccount } from "../../services/authApi";
 
 interface AuthScreenProps {
@@ -13,9 +13,20 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const hasGoogleOption = Boolean(import.meta.env["VITE_GOOGLE_CLIENT_ID"]?.trim()) && !Capacitor.isNativePlatform();
+  const { clientId: googleClientId, checking: checkingGoogle } = useGoogleClientId();
+  const hasGoogleOption = Boolean(googleClientId);
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [slowRequest, setSlowRequest] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setSlowRequest(false);
+      return;
+    }
+    const id = window.setTimeout(() => setSlowRequest(true), 6000);
+    return () => window.clearTimeout(id);
+  }, [isLoading]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -79,10 +90,13 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false
             </p>
           )}
 
+          {checkingGoogle && !hasGoogleOption && (
+            <p role="status" className="mt-4 text-center text-xs text-cyan-200/75">Checking Google sign-in…</p>
+          )}
           {hasGoogleOption && (
             <>
               <div className="mt-6">
-                <GoogleSignInButton onCredential={(token) => void handleGoogleCredential(token)} disabled={isLoading}/>
+                <GoogleSignInButton clientId={googleClientId} onCredential={(token) => void handleGoogleCredential(token)} disabled={isLoading}/>
               </div>
               <div className="my-4 flex items-center gap-3 text-xs text-white/40">
                 <span className="h-px flex-1 bg-white/10"/>
@@ -124,6 +138,11 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false
               </button>
             </label>
 
+            {slowRequest && (
+              <p role="status" className="rounded-xl bg-cyan-400/10 px-3 py-2 text-xs leading-5 text-cyan-100">
+                Pulse's free test server may be starting after inactivity. Your request is still being checked; there's no need to submit it twice.
+              </p>
+            )}
             {message && (
               <p role="alert" className="rounded-xl bg-red-400/10 px-3 py-2 text-xs leading-5 text-red-200">
                 {message}
@@ -135,7 +154,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false
               type="submit"
               className="min-h-12 w-full rounded-xl bg-gradient-to-r from-cyan-300 to-emerald-300 text-sm font-black text-slate-950 disabled:opacity-50"
             >
-              {isLoading ? "Connecting securely..." :
+              {isLoading ? (slowRequest ? "Checking with the server…" : "Connecting securely…") :
                 mode === "register" ? "Create account" : "Sign in"}
             </button>
           </form>
