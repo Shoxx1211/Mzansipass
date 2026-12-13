@@ -17,6 +17,13 @@ const isValidFare = (fare: number | null | undefined): fare is number =>
 
 /** Don't display a train-leg fare as the full price of an unfinished commute. */
 export function getCommuterFare(rec: Recommendation): FareDisplay {
+  if (rec.evidenceStatus === "published-service-area") {
+    const guide = getOperatorFareGuide(rec.mode, null);
+    return {
+      value: guide ? "Guide " + money(guide.minimum) + "–" + money(guide.maximum) : "Fare to check",
+      note: "General operator guide, NOT a fare for this exact trip. Confirm the route, zone and ticket with the operator.",
+    };
+  }
   if (rec.mode === "Gautrain" && rec.gautrainPayAsYouGo) {
     const { peak, offPeak } = rec.gautrainPayAsYouGo;
     // The only published quote here is the one-way station-pair TRAIN fare.
@@ -232,7 +239,13 @@ export function SimpleTransportOptions({
               <span>{getBoardingHint(rec)}</span>
             </p>
             {rec.routeName && <p className="mt-1 pl-[23px] text-xs text-white/55">{rec.routeName}</p>}
-            {rec.direct === false && <p className="mt-2 text-xs font-semibold text-cyan-200">Includes a change of transport</p>}
+            {rec.direct === false && rec.evidenceStatus !== "published-service-area" &&
+              <p className="mt-2 text-xs font-semibold text-cyan-200">Includes a change of transport</p>}
+            {rec.evidenceStatus === "published-service-area" && (
+              <p className="mt-2 rounded-lg border border-amber-300/20 bg-amber-300/[0.06] px-2.5 py-2 text-xs leading-5 text-amber-100">
+                Operator serves this area; Pulse has NOT confirmed a specific bus/train, boarding stop, departure or ticket price.
+              </p>
+            )}
             {rec.walkingDistance > 0 && Number.isFinite(rec.walkingDistance) &&
               <p className="mt-1 flex items-center gap-1 text-xs text-white/50">
                 <Footprints size={14} aria-hidden="true"/> About {rec.walkingDistance.toFixed(1)} km direct access distance*
@@ -243,14 +256,14 @@ export function SimpleTransportOptions({
           {canStart &&
             <button type="button" onClick={() => onSelect(rec)}
               className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#66e7d2] px-3 text-sm font-bold text-[#071a20] hover:bg-[#8cf3e2]">
-              Choose <ArrowRight size={17} aria-hidden="true"/>
+              {rec.evidenceStatus === "published-service-area" ? "Choose operator" : "Choose"} <ArrowRight size={17} aria-hidden="true"/>
             </button>}
           <button type="button"
             aria-expanded={active}
             aria-label={(active ? "Hide" : "View") + " journey information for " + humanMode(rec.mode)}
             onClick={() => setExpandedId(active ? null : rec.id)}
             className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-sm font-semibold text-white">
-            {canStart ? "See steps" : "See connection"}
+            {rec.evidenceStatus === "published-service-area" ? "See operator info" : canStart ? "See steps" : "See connection"}
             {active ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}
           </button>
         </div>
@@ -287,6 +300,11 @@ export function SimpleTransportOptions({
           </div>}
           {(rec.mode === "Rea Vaya" || rec.mode === "Putco" || rec.mode === "Metrorail") && (
             <PublishedFaresPanel operator={rec.mode} />
+          )}
+          {rec.evidenceStatus === "published-service-area" && (
+            <p className="rounded-xl bg-amber-300/10 px-3 py-2 text-xs leading-5 text-amber-100">
+              Selecting records your preferred operator only. Before GPS tracking begins, you must confirm your actual bus/train service and boarding place independently.
+            </p>
           )}
           {!canStart && <p className="rounded-xl bg-amber-300/10 px-3 py-2 text-xs text-amber-100">
             Connection information only. Pulse cannot start this journey until the missing details are checked.
