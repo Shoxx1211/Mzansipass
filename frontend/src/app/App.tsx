@@ -1148,7 +1148,12 @@ const App = () => {
         // The taxi road possibility is useful even without an indexed route:
         // retain it instead of losing it to many GIS-only candidates.
         if (roadFallback && !combinedRecommendations.some((rec) => rec.id === roadFallback.id)) {
-          combinedRecommendations[combinedRecommendations.length - 1] = roadFallback;
+          const replaceAt = combinedRecommendations.findLastIndex(rec =>
+            rec.selectable === false && rec.mode !== "Metrorail" && rec.mode !== "Putco");
+          if (replaceAt >= 0) combinedRecommendations[replaceAt] = roadFallback;
+          else if (combinedRecommendations.length < 10) combinedRecommendations.push(roadFallback);
+          // Never evict a selectable PRASA or PUTCO option to force a generic
+          // road baseline into a completely full list.
         }
 
         // Every supported operator should give the commuter useful price guidance.
