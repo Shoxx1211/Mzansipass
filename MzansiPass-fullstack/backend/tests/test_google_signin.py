@@ -48,6 +48,18 @@ class GoogleSignInTests(unittest.TestCase):
         self.ctx.pop()
         self.env.stop()
 
+    def test_runtime_public_client_id_contains_no_secret(self):
+        result = self.client.get("/auth/google/config")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.get_json(), {
+            "clientId": "123456.apps.googleusercontent.com", "enabled": True
+        })
+        self.assertEqual(result.headers["Cache-Control"], "no-store")
+        self.assertNotIn("secret", result.get_data(as_text=True).lower())
+        with patch.dict(os.environ, {"GOOGLE_CLIENT_ID": ""}):
+            missing = self.client.get("/auth/google/config")
+        self.assertEqual(missing.get_json(), {"clientId": "", "enabled": False})
+
     def test_disabled_without_google_client_id(self):
         with patch.dict(os.environ, {"GOOGLE_CLIENT_ID": ""}):
             res = self.client.post("/auth/google", json={"credential": TOKEN})
