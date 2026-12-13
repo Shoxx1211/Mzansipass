@@ -446,6 +446,9 @@ const App = () => {
 
   const [selectedRecommendation, setSelectedRecommendation] =
     useState<RecommendationType | null>(null);
+  // Service-area-only candidates are for recording the commuter's chosen
+  // operator, not route guidance; the user confirms the actual service.
+  const [operatorServiceConfirmed, setOperatorServiceConfirmed] = useState(false);
 
   const [routePlan, setRoutePlan] =
     useState<RoutePlanSummary>(EMPTY_ROUTE_PLAN);
@@ -674,6 +677,7 @@ const App = () => {
     setShowOriginPicker(false);
     setEstimatedFare(null);
     setNetwork(null);
+    setOperatorServiceConfirmed(false);
     setSelectedRecommendation(null);
     setRecommendations([]);
     setRoutePlan(EMPTY_ROUTE_PLAN);
@@ -1127,6 +1131,20 @@ const App = () => {
         ].sort((a, b) => b.score - a.score);
 
         const combinedRecommendations = rankedRecommendations.slice(0, 10);
+        // Keep one available PRASA and PUTCO selection visible even when many
+        // GIS-only network hints occupy the first ten suggestions.
+        for (const operator of ["Metrorail", "Putco"] as const) {
+          const choice = rankedRecommendations.find(rec =>
+            rec.mode === operator && rec.selectable !== false);
+          if (!choice || combinedRecommendations.some(rec => rec.id === choice.id)) continue;
+          const replaceAt = combinedRecommendations.findLastIndex(rec =>
+            rec.selectable === false && rec.mode !== "Taxi");
+          const index = replaceAt >= 0 ? replaceAt
+            : combinedRecommendations.findLastIndex(rec =>
+                rec.mode !== "Taxi" && rec.mode !== "Metrorail" && rec.mode !== "Putco");
+          if (index >= 0) combinedRecommendations[index] = choice;
+          else if (combinedRecommendations.length < 10) combinedRecommendations.push(choice);
+        }
         // The taxi road possibility is useful even without an indexed route:
         // retain it instead of losing it to many GIS-only candidates.
         if (roadFallback && !combinedRecommendations.some((rec) => rec.id === roadFallback.id)) {
@@ -1143,6 +1161,9 @@ const App = () => {
 
         const enrichedRecommendations = await Promise.all(
           combinedRecommendations.map(async (rec): Promise<RecommendationType> => {
+            // A service-area match is NOT a route-specific quoted ticket.
+            // Operator-wide illustrative price guides are shown separately.
+            if (rec.evidenceStatus === "published-service-area") return rec;
             if (rec.fareStatus === "verified" && rec.estimatedFare !== null) {
               return rec;
             }
@@ -1310,6 +1331,7 @@ const App = () => {
       setError("This route needs more timetable or stop information before tracking can start.");
       return;
     }
+    setOperatorServiceConfirmed(false);
 
     const selectedNetwork = rec.mode as TransitNetwork;
     const originalLegs = rec.journeyLegs ?? [];
