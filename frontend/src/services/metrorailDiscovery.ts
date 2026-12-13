@@ -293,7 +293,9 @@ const makeDirectRecommendation = (
     fareStatus: "unverified",
     timeStatus: minutes !== null ? "estimated" : "unverified",
     evidenceStatus: "published-service-membership",
-    selectable: !accessNeeded,
+    // A real mapped station pair is selectable even if the commuter
+    // must arrange access/egress. Never imply access has been verified.
+    selectable: true,
   };
 };
 
@@ -424,7 +426,9 @@ const makeTransferRecommendation = (
     fareStatus: "unverified",
     timeStatus: transferName.minutes !== null ? "estimated" : "unverified",
     evidenceStatus: "published-shared-stop-connectivity",
-    selectable: !accessNeeded,
+    // A real mapped station pair is selectable even if the commuter
+    // must arrange access/egress. Never imply access has been verified.
+    selectable: true,
   };
 };
 
