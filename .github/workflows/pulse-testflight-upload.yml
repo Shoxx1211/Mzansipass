@@ -1,0 +1,137 @@
+name: Upload Pulse iOS to TestFlight
+
+# Separate from the existing simulator verification and Android workflows.
+# This workflow cannot upload unless someone manually types UPLOAD.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_upload:
+        description: "Type UPLOAD to archive, sign and send Pulse to App Store Connect"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-testflight-upload
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    if: ${{ inputs.confirm_upload == 'UPLOAD' }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      VITE_MAPBOX_TOKEN: ${{ secrets.VITE_MAPBOX_TOKEN }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify required signing configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in VITE_MAPBOX_TOKEN APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          case "$VITE_MAPBOX_TOKEN" in
+            pk.*) echo "Mapbox token configured." ;;
+            *) echo "::error::VITE_MAPBOX_TOKEN must be a valid public Mapbox token."; exit 1 ;;
+          esac
+
+      - name: Select Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE_PATH=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort | tail -1)
+          test -n "$XCODE_PATH"
+          sudo xcode-select -s "$XCODE_PATH/Contents/Developer"
+          xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Install JavaScript dependencies
+        run: |
+          npm ci
+          npm ci --prefix frontend
+
+      - name: Build web bundle and sync Capacitor iOS
+        run: npm run build:ios
+
+      - name: Prepare App Store Connect key
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/asc_keys"
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/asc_keys/AuthKey.p8"
+          grep -q 'BEGIN PRIVATE KEY' "$RUNNER_TEMP/asc_keys/AuthKey.p8" || {
+            echo "::error::ASC_PRIVATE_KEY does not look like an Apple .p8 API key."
+            exit 1
+          }
+          chmod 600 "$RUNNER_TEMP/asc_keys/AuthKey.p8"
+
+      - name: Archive signed iPhone app
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/PulseDerivedData" \
+            -archivePath "$RUNNER_TEMP/Pulse.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc_keys/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            archive
+
+      - name: Upload signed archive to App Store Connect
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/PulseExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+          </dict></plist>
+          EOF
+          xcodebuild \
+            -exportArchive \
+            -archivePath "$RUNNER_TEMP/Pulse.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/PulseExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/PulseExport" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc_keys/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "Build uploaded for processing. Invite testers from App Store Connect after Apple makes the build available." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/asc_keys"
