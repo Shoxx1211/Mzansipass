@@ -55,6 +55,7 @@ import {
 
 import Session from "../utils/session";
 import Storage from "../utils/storage";
+import { GUEST_OWNER, readGuestMode, writeGuestMode } from "../services/guestSession";
 import { AuthApi, type PassengerAccount } from "../services/authApi";
 import {
   confirmMultimodalSwitch,
@@ -406,6 +407,7 @@ const App = () => {
   // ====================================================
 
   const [user, setUser] = useState<PassengerAccount | null>(null);
+  const [guestMode, setGuestMode] = useState(readGuestMode);
   const [authChecking, setAuthChecking] = useState(true);
   const [restoreDelayed, setRestoreDelayed] = useState(false);
   const [pendingRecovery, setPendingRecovery] = useState<SavedActiveTrip | null>(null);
@@ -499,7 +501,7 @@ const App = () => {
 
     // Do not ask for location on the login screen.
     // Once the user is authenticated, acquire ONE accurate origin fix.
-    autoLocate: Boolean(user),
+    autoLocate: Boolean(user) || guestMode,
   });
 
   // Tune active-trip tracking for a more responsive live speed display.
@@ -1939,15 +1941,16 @@ const App = () => {
     setHistory((previous) => {
       const updated = [finalTrip, ...previous];
 
-      if (user?.email) {
-        Storage.save(user.email, "history", updated);
+      const historyOwner = user?.email ?? (guestMode ? GUEST_OWNER : null);
+      if (historyOwner) {
+        Storage.save(historyOwner, "history", updated);
       }
 
       return updated;
     });
 
     resetAllTripState();
-  }, [actualFare, resetAllTripState, user, verifyTrip]);
+  }, [actualFare, guestMode, resetAllTripState, user, verifyTrip]);
 
   // ====================================================
   // FALLBACK DURATION TIMER
@@ -1988,6 +1991,11 @@ const App = () => {
     // Old demo login records are intentionally invalid. Only a verified
     // backend refresh cookie can restore the commuter session.
     Session.clear("user");
+    // Guest access is local-only: do not wait for a sleeping account server.
+    if (readGuestMode()) {
+      setAuthChecking(false);
+      return;
+    }
 
     // Render's free service can take a long time to wake up. A sleeping
     // account server must not hold the entire Pulse interface indefinitely.
@@ -2017,20 +2025,24 @@ const App = () => {
   }, []);
 
   useEffect(() => {
-    if (!user) {
+    const historyOwner = user?.email ?? (guestMode ? GUEST_OWNER : null);
+    const recoveryOwner = user?.id ?? (guestMode ? GUEST_OWNER : null);
+    if (!historyOwner || !recoveryOwner) {
       setHistory([]);
+      setPendingRecovery(null);
       return;
     }
-    setHistory(Storage.load<TripData[]>(user.email, "history") ?? []);
+    // Never show or merge another account's journeys into guest history.
+    setHistory(Storage.load<TripData[]>(historyOwner, "history") ?? []);
     const saved = Session.load<SavedActiveTrip>("active_trip");
-    if (saved && saved.userId === user.id &&
+    if (saved && saved.userId === recoveryOwner &&
         saved.tripState === TripState.ACTIVE && saved.currentTrip.startTime) {
       setPendingRecovery(saved);
     } else {
       setPendingRecovery(null);
       if (saved) Session.clear("active_trip");
     }
-  }, [user]);
+  }, [guestMode, user]);
 
   const resumeSavedJourney = useCallback(async () => {
     if (!pendingRecovery || accountBusy) return;
@@ -2066,6 +2078,20 @@ const App = () => {
       // A running tracker is never destroyed silently.
     }
   }, []);
+
+  const continueAsGuest = useCallback(() => {
+    writeGuestMode(true);
+    setGuestMode(true);
+    setAccountError(null);
+  }, []);
+
+  const openSignIn = useCallback(() => {
+    if (tripState === TripState.ACTIVE || verifyTrip || pendingRecovery) return;
+    writeGuestMode(false);
+    setGuestMode(false);
+    setActiveTab("home");
+    setAccountError(null);
+  }, [pendingRecovery, tripState, verifyTrip]);
 
   const signOut = useCallback(async () => {
     if (tripState === TripState.ACTIVE || verifyTrip) {
@@ -2182,9 +2208,10 @@ const App = () => {
       return;
     }
 
-    if (!user) return;
+    const activeOwner = user?.id ?? (guestMode ? GUEST_OWNER : null);
+    if (!activeOwner) return;
     const session: SavedActiveTrip = {
-      userId: user.id,
+      userId: activeOwner,
       currentTrip,
       tripState,
       network,
@@ -2193,7 +2220,7 @@ const App = () => {
     };
 
     Session.save("active_trip", session);
-  }, [currentTrip, destination, duration, network, tripState, user]);
+  }, [currentTrip, destination, duration, guestMode, network, tripState, user]);
 
   // ====================================================
   // GEMINI NAVIGATOR TAB
@@ -2219,11 +2246,17 @@ const App = () => {
     );
   }
 
-  if (!user) {
-    return <AuthScreen restoreDelayed={restoreDelayed} onLogin={(account) => {
-      setUser(account);
-      Session.clear("user");
-    }} />;
+  if (!user && !guestMode) {
+    return <AuthScreen
+      restoreDelayed={restoreDelayed}
+      onContinueAsGuest={continueAsGuest}
+      onLogin={(account) => {
+        writeGuestMode(false);
+        setGuestMode(false);
+        setUser(account);
+        Session.clear("user");
+      }}
+    />;
   }
 
   // ====================================================
@@ -2951,23 +2984,27 @@ const App = () => {
                   </h1>
                 </div>
                 <div className="premium-glass-soft rounded-2xl p-4">
-                  <p className="text-sm font-bold text-white">{user.email}</p>
+                  <p className="text-sm font-bold text-white">{user?.email ?? "Guest mode"}</p>
                   <p className="mt-1 text-xs text-white/45">
-                    Account verified by Pulse. Journey history is still stored on this device during the technical pilot.
+                    {user
+                      ? "Account verified by Pulse. Journey history is still stored on this device during the technical pilot."
+                      : "Explore and track without an account. Guest journey history stays on this device."}
                   </p>
                   {accountError && <p role="alert" className="mt-2 text-xs text-red-200">{accountError}</p>}
                   {googleActionStatus && <p role="status" className="mt-2 text-xs text-emerald-200">{googleActionStatus}</p>}
-                  <div className="mt-3 flex flex-wrap gap-3">
-                    <button type="button" disabled={accountBusy || tripState === TripState.ACTIVE || Boolean(verifyTrip)}
-                      onClick={() => void signOut()} className="rounded-xl bg-white/10 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">
-                      Sign out
-                    </button>
-                    <button type="button" disabled={accountBusy || tripState === TripState.ACTIVE || Boolean(verifyTrip)}
-                      onClick={() => void deleteMyAccount()} className="rounded-xl bg-red-300/10 px-4 py-2 text-xs font-bold text-red-200 disabled:opacity-40">
-                      Delete my account
-                    </button>
-                  </div>
-                  {googleWebEnabled && (
+                  {user ? (
+                    <>
+                      <div className="mt-3 flex flex-wrap gap-3">
+                        <button type="button" disabled={accountBusy || tripState === TripState.ACTIVE || Boolean(verifyTrip)}
+                          onClick={() => void signOut()} className="rounded-xl bg-white/10 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">
+                          Sign out
+                        </button>
+                        <button type="button" disabled={accountBusy || tripState === TripState.ACTIVE || Boolean(verifyTrip)}
+                          onClick={() => void deleteMyAccount()} className="rounded-xl bg-red-300/10 px-4 py-2 text-xs font-bold text-red-200 disabled:opacity-40">
+                          Delete my account
+                        </button>
+                      </div>
+                      {googleWebEnabled && (
                     <div className="mt-4 space-y-2 border-t border-white/10 pt-4">
                       <p className="text-sm font-semibold text-white">Google sign-in</p>
                       <p className="text-xs leading-5 text-white/60">Link your Pulse account to Google so future sign-ins won't require a password.</p>
@@ -2993,6 +3030,22 @@ const App = () => {
                             className="text-xs font-semibold text-white/50">Cancel</button>
                         </div>
                       )}
+                    </div>
+                  )}
+                    </>
+                  ) : (
+                    <div className="mt-3 space-y-2">
+                      <button
+                        type="button"
+                        disabled={tripState === TripState.ACTIVE || Boolean(verifyTrip) || Boolean(pendingRecovery)}
+                        onClick={openSignIn}
+                        className="rounded-xl bg-cyan-300 px-4 py-3 text-xs font-black text-slate-950 disabled:opacity-40"
+                      >
+                        Sign in or create an account
+                      </button>
+                      <p className="text-xs leading-5 text-white/50">
+                        Finish or resolve a trip before switching accounts. Guest history won't automatically transfer to an account.
+                      </p>
                     </div>
                   )}
                 </div>
