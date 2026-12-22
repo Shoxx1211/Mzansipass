@@ -5,10 +5,11 @@ import { AuthApi, type PassengerAccount } from "../../services/authApi";
 
 interface AuthScreenProps {
   onLogin: (user: PassengerAccount) => void;
+  onContinueAsGuest: () => void;
   restoreDelayed?: boolean;
 }
 
-const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false }) => {
+const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onContinueAsGuest, restoreDelayed = false }) => {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -83,6 +84,22 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, restoreDelayed = false
           <p className="mt-1 text-xs leading-5 text-white/45">
             Your account is verified by the Pulse server, not by this device.
           </p>
+
+          <button
+            type="button"
+            onClick={onContinueAsGuest}
+            className="mt-6 min-h-12 w-full rounded-xl bg-gradient-to-r from-cyan-300 to-emerald-300 px-4 text-sm font-black text-slate-950"
+          >
+            Continue as guest
+          </button>
+          <p className="mt-2 text-center text-xs leading-5 text-white/50">
+            Plan and track journeys without an account. Guest trip history stays on this device.
+          </p>
+          <div className="my-5 flex items-center gap-3 text-xs text-white/40">
+            <span className="h-px flex-1 bg-white/10" />
+            <span>Or use your Pulse account</span>
+            <span className="h-px flex-1 bg-white/10" />
+          </div>
 
           {restoreDelayed && (
             <p role="status" className="mt-4 rounded-xl border border-cyan-300/20 bg-cyan-300/10 px-3 py-3 text-xs leading-5 text-cyan-100">
