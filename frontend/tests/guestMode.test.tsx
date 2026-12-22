@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { GUEST_OWNER, readGuestMode, writeGuestMode } from "../src/services/guestSession";
+import Storage from "../src/utils/storage";
 
 vi.mock("../src/hooks/useGoogleClientId", () => ({
   useGoogleClientId: () => ({ clientId: "", checking: false }),
@@ -33,5 +34,14 @@ describe("Optional-account guest onboarding", () => {
     expect(GUEST_OWNER).toBe("guest-local");
     writeGuestMode(false);
     expect(readGuestMode()).toBe(false);
+  });
+
+  it("keeps guest journeys in a different storage space from signed-in users", () => {
+    Storage.save(GUEST_OWNER, "history", [{ id: "guest-trip" }]);
+    Storage.save("member@example.com", "history", [{ id: "member-trip" }]);
+    expect(Storage.load<{ id: string }[]>(GUEST_OWNER, "history")).toEqual([{ id: "guest-trip" }]);
+    expect(Storage.load<{ id: string }[]>("member@example.com", "history")).toEqual([{ id: "member-trip" }]);
+    Storage.clear("member@example.com", "history");
+    expect(Storage.load<{ id: string }[]>(GUEST_OWNER, "history")).toEqual([{ id: "guest-trip" }]);
   });
 });
