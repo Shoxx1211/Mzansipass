@@ -82,7 +82,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onContinueAsGuest, res
             {mode === "register" ? "Create your account" : "Welcome back"}
           </h2>
           <p className="mt-1 text-xs leading-5 text-white/45">
-            Your account is verified by the Pulse server, not by this device.
+            Explore transport as a guest, or sign in securely to your Pulse account.
           </p>
 
           <button
@@ -93,7 +93,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onContinueAsGuest, res
             Continue as guest
           </button>
           <p className="mt-2 text-center text-xs leading-5 text-white/50">
-            Plan and track journeys without an account. Guest trip history stays on this device.
+            Plan and track journeys without an account. Guest trip history stays on this device, not in the cloud.
           </p>
           <div className="my-5 flex items-center gap-3 text-xs text-white/40">
             <span className="h-px flex-1 bg-white/10" />
