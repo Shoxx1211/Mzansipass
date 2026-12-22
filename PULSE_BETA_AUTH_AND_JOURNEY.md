@@ -3,9 +3,11 @@
 ## Scope
 
 This branch is prepared for a **supervised technical pilot**, not an open
-public beta. Demo password login is removed. Passenger account credentials
-are checked by the Flask/PostgreSQL backend. Journey fares and GPS legs
-are recorded locally, not synced across commuters' devices.
+public beta. Demo password login is removed. **Accounts are optional for core route
+planning and on-device trip tracking.** Registered passenger credentials
+are checked by the Flask/PostgreSQL backend. Guest mode is not a synthetic
+server account. Both guest and account journey fares and GPS legs are
+recorded locally, not synced across commuters' devices.
 
 The pilot continues to focus on South African public transport. Uber and Bolt
 are deliberately excluded.
@@ -41,10 +43,18 @@ public HTTP origin for real account credentials. Local Vite uses a self-signed
 development certificate; use a properly trusted HTTPS certificate for the
 invited beta.
 
-Existing demo user sessions do not authenticate. Users must create a new
-account with a 12+ character password. The login service must be running.
-Authentication will fail closed rather than silently switching back to demo
-login.
+Existing demo user sessions do not authenticate. Registering a **real**
+account requires a 12+ character password (or an eligible Google sign-in)
+and the account service must be running. The welcome screen also offers
+**Continue as guest** so a passenger can plan and track on this device
+without registering or waiting for the account service. Authentication
+still fails closed for account-only operations; guest selection never
+creates an authenticated API identity.
+
+Guest history is kept under its own local storage namespace and is not
+automatically imported into an account. Do not switch from a guest session
+to sign-in while a trip is active or an interrupted trip needs resolution.
+Guest preferences and history can be lost if local app data is cleared.
 
 ## 2. Run the checks
 
@@ -84,6 +94,9 @@ GitHub Actions workflow:
 - Delete account requires password re-entry.
 - Another account cannot be offered a trip owned by the previous logged-in user.
 - Unfinished NFC/payment endpoints reject pilot traffic.
+- Guest can enter planner without email/password or an auth-backend request.
+- Guest history and saved active-trip ownership cannot be read as another account's history.
+- Opening sign-in from guest does not merge guest data into an account.
 
 **Still needed before a larger external beta**: email ownership verification,
 password reset and formal account-privacy/retention review, proper database
@@ -115,7 +128,7 @@ boarding points. For example, a known minibus taxi connection to an
 operating bus/rail route plus the final walk. Do not present unverified
 GIS geometry as boarding guidance.
 
-Run the same scenario on at least two Android phones, checking:
+Run the same scenario on at least two Android phones, with one run as a guest and another under a registered account, checking:
 - Each address/pin is exact (street number when available).
 - Boarding point, direction and transfer are physically verified.
 - The commuter confirms transfers in a safe place, not while driving.
