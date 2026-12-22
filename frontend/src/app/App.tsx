@@ -500,7 +500,7 @@ const App = () => {
     autoStart: false,
 
     // Do not ask for location on the login screen.
-    // Once the user is authenticated, acquire ONE accurate origin fix.
+    // Once the user enters the app, acquire ONE accurate origin fix.
     autoLocate: Boolean(user) || guestMode,
   });
 
@@ -2087,11 +2087,20 @@ const App = () => {
 
   const openSignIn = useCallback(() => {
     if (tripState === TripState.ACTIVE || verifyTrip || pendingRecovery) return;
+    // An interrupted guest trip must be resumed or discarded before switching
+    // identities, even when its state has not yet hydrated into React.
+    const savedTrip = Session.load<SavedActiveTrip>("active_trip");
+    if (savedTrip?.userId === GUEST_OWNER && savedTrip.tripState === TripState.ACTIVE) {
+      setAccountError("Resume or discard your saved guest trip before signing in.");
+      return;
+    }
+    // Never carry guest planning state into a newly authenticated session.
+    resetAllTripState();
     writeGuestMode(false);
     setGuestMode(false);
     setActiveTab("home");
     setAccountError(null);
-  }, [pendingRecovery, tripState, verifyTrip]);
+  }, [pendingRecovery, resetAllTripState, tripState, verifyTrip]);
 
   const signOut = useCallback(async () => {
     if (tripState === TripState.ACTIVE || verifyTrip) {
